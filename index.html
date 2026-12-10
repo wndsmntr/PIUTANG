@@ -30,7 +30,7 @@ input[type=date].in{display:flex;align-items:center;justify-content:center;min-w
 input[type=date].in::-webkit-date-and-time-value{text-align:center;margin:0 auto}
 input[type=date].in::-webkit-datetime-edit{padding:0}
 .hero{background:var(--pr);color:#fff;border-radius:22px;padding:20px 22px;margin:6px 0 14px}.hero small{color:#d6e2f3;font-size:15px}.hero .big{font-size:36px;font-weight:700;letter-spacing:-.5px;line-height:1.15;margin:2px 0 14px}
-.hero .ln{display:flex;gap:22px;flex-wrap:wrap;font-size:15px}
+.hero .st{background:#ffffff26;border-radius:999px;padding:5px 13px;cursor:pointer;font-size:14px;white-space:nowrap}.hero .ln{display:flex;gap:22px;flex-wrap:wrap;font-size:15px}
 .add{width:100%;height:56px;border:0;border-radius:20px;background:var(--pr);color:#fff;font:700 18px inherit;font-family:inherit;margin:0 0 20px}
 .lb{display:block;font-size:17px;font-weight:600;color:var(--tx);margin:0 0 8px}
 .sr{height:54px;border-radius:18px;border:2.5px solid var(--ln);font-size:16px;margin:0 0 14px}
@@ -263,14 +263,14 @@ const stat=i=>{if(i.st!='b')return['Lunas','#3f7d58'];const d=daysLeft(i),p=paid
 const dueLine=i=>{if(i.st!='b')return'';const d=daysLeft(i);return d==null?'':`Jatuh tempo ${dmy(dueOf(i))} (${d<0?'telat '+(-d)+' hari':d==0?'hari ini':d+' hari lagi'})`};
 const cardHTML=i=>{const[l,c]=stat(i),dl=dueLine(i);
   return `<div class=inv style="--ac:${c}" onclick="detail('${esc(i.n)}')"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am>${rp(i.st=='b'?sisa(i):net(i))}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><span class=pill style="color:${c}">${l}</span>${dl?`<div class=sb>${dl}</div>`:''}</div>`};
-const listHTML=()=>{if(flt=='x')return DB.void.length?DB.void.map(cardVoid).join(''):'<small>Tidak ada invoice yang dibatalkan.</small>';const ok=i=>flt=='all'||(flt=='jt'?i.st=='b'&&daysLeft(i)!=null&&daysLeft(i)<=3:(flt=='b')==(i.st=='b')),
+const listHTML=()=>{if(flt=='x')return DB.void.length?DB.void.map(cardVoid).join(''):'<small>Tidak ada invoice yang dibatalkan.</small>';const ok=i=>flt=='all'||(flt=='c'?i.st=='b'&&paidOf(i)>0:flt=='n'?i.st=='b'&&!paidOf(i):flt=='jt'?i.st=='b'&&daysLeft(i)!=null&&daysLeft(i)<=3:(flt=='b')==(i.st=='b')),
   l=DB.inv.filter(i=>ok(i)&&(!q||(i.n+i.name+i.addr).toLowerCase().includes(q.toLowerCase()))).sort(flt=='jt'?(a,b)=>dueOf(a).localeCompare(dueOf(b)):(a,b)=>b.date.localeCompare(a.date)||b.n.localeCompare(a.n));
   return (l.slice(0,LIM).map(cardHTML).join('')||'<small>Tidak ada invoice di sini.</small>')+(l.length>LIM?`<button class=s style="width:100%;margin-top:10px;height:48px" onclick="LIM+=40;$('#list').innerHTML=listHTML()">Tampilkan lebih banyak (${l.length-LIM})</button>`:'')};
-function vInv(){const sisaT=sum(DB.inv.filter(i=>i.st=='b'),sisa),paidT=DB.inv.reduce((a,i)=>a+paidOf(i),0),jt=lateList().length;
-  return `<div class=hero><small>Sisa tagihan</small><div class="big m">${rp(sisaT)}</div><div class=ln><span>Sudah terbayar ${rp(paidT)}</span><span ${jt?'style="cursor:pointer;font-weight:700" onclick="flt=\'jt\';LIM=40;render()"':''}>${jt?'⚠ ':''}${jt} jatuh tempo</span></div></div>
+function vInv(){const nL=DB.inv.filter(i=>i.st!='b').length,nC=DB.inv.filter(i=>i.st=='b'&&paidOf(i)>0).length,nB=DB.inv.filter(i=>i.st=='b'&&!paidOf(i)).length,sisaT=sum(DB.inv.filter(i=>i.st=='b'),sisa),paidT=DB.inv.reduce((a,i)=>a+paidOf(i),0),jt=lateList().length;
+  return `<div class=hero><small>Sisa tagihan</small><div class="big m">${rp(sisaT)}</div><div class=ln><span>Sudah terbayar ${rp(paidT)}</span><span ${jt?'style="cursor:pointer;font-weight:700" onclick="flt=\'jt\';LIM=40;render()"':''}>${jt?'⚠ ':''}${jt} jatuh tempo</span></div><div class=ln style="margin-top:12px;gap:8px"><span class=st onclick="flt='l';LIM=40;render()">Lunas <b>${nL}</b></span><span class=st onclick="flt='c';LIM=40;render()">Cicil <b>${nC}</b></span><span class=st onclick="flt='n';LIM=40;render()">Belum bayar <b>${nB}</b></span></div></div>
   <button class=add onclick="addSheet()">Tambah invoice</button>
   <label class=lb for=qs>Cari invoice</label><input id=qs class="in sr" placeholder="Nomor, nama, atau alamat" value="${esc(q)}" oninput="q=this.value;LIM=40;clearTimeout(window.qt);window.qt=setTimeout(()=>$('#list').innerHTML=listHTML(),200)">
-  <div class=chips>${[['all','Semua'],['jt','Jatuh tempo'],['b','Belum lunas'],['l','Lunas'],['x','Batal']].map(([k,t])=>`<button class="chip ${flt==k?'on':''}" onclick="flt='${k}';LIM=40;render()">${t}</button>`).join('')}</div>
+  <div class=chips>${[['all','Semua'],['jt','Jatuh tempo'],['b','Belum lunas'],['n','Belum bayar'],['c','Cicil'],['l','Lunas'],['x','Batal']].map(([k,t])=>`<button class="chip ${flt==k?'on':''}" onclick="flt='${k}';LIM=40;render()">${t}</button>`).join('')}</div>
   <div id=list>${listHTML()}</div>`}
 function addSheet(){need('ocr').catch(()=>{});$('#dlg').innerHTML=`<h2 style="margin:0 0 4px">Tambah invoice</h2><small>Pilih cara memasukkan invoice</small>
   <button class="p blk" style="height:56px" onclick="$('#dlg').close();$('#cam').click()">📷 Foto nota</button>
@@ -501,13 +501,38 @@ const waNum=h=>{let d=String(h||'').replace(/\D/g,'');if(!d)return'';if(d.starts
 const sapa=()=>{const h=(+new Date().toLocaleString('en-GB',{hour:'numeric',hour12:false,timeZone:'Asia/Jakarta'}))%24;return h<11?'pagi':h<15?'siang':h<18?'sore':'malam'};
 function openWA(num,t){const w=window.open(`https://wa.me/${num}?text=${encodeURIComponent(t)}`,'_blank');
   if(!w){try{navigator.clipboard.writeText(t)}catch(_){}say('WhatsApp tidak bisa dibuka dari sini. Teks pengingat sudah disalin, tempel di WhatsApp.')}}
+/* ---------- Teks pengingat WhatsApp yang bisa diatur ---------- */
+const DEF1='{salam}, {nama}. Kami mengingatkan tagihan invoice {invoice} tanggal {tanggal} sebesar {sisa}{cicil}{tempo}. Mohon konfirmasi pembayarannya. Terima kasih.',
+  DEF2='{salam}, {nama}. Kami mengingatkan tagihan berikut:\n{daftar}\nTotal: {total}\nMohon konfirmasi pembayarannya. Terima kasih.';
+const waTpl=()=>{const x=DB.cus['~PESAN']||{};return{one:x.one||DEF1,all:x.all||DEF2}},
+  fillTpl=(t,c)=>t.replace(/\{(\w+)\}/g,(m,k)=>k in c?c[k]:m);
+const ctxOne=i=>{const dl=daysLeft(i),due=dueOf(i);return{salam:'Selamat '+sapa(),nama:tc(i.name),invoice:nf(i.n),tanggal:dmy(i.date),sisa:rp(sisa(i)),total:rp(net(i)),cicil:paidOf(i)?' (sisa setelah cicilan)':'',
+  jatuh_tempo:due?dmy(due):'-',hari_telat:String(dl!=null&&dl<0?-dl:0),tempo:due?`, jatuh tempo ${dmy(due)}${dl<0?` (telat ${-dl} hari)`:''}`:'',usaha:kop().nama}};
+const ctxAll=(n,l)=>({salam:'Selamat '+sapa(),nama:tc(n),jumlah:String(l.length),total:rp(sum(l,sisa)),usaha:kop().nama,
+  daftar:l.slice(0,8).map(i=>`• ${nf(i.n)} (${dmy(i.date)}) ${rp(sisa(i))}${dueOf(i)?' JT '+dmy(dueOf(i)):''}`).join('\n')+(l.length>8?`\n…dan ${l.length-8} invoice lain`:'')});
 function remind(n){const i=DB.inv.find(x=>x.n==n),c=DB.cus[i.name]||{},num=waNum(c.hp);
   if(!num)return say('Nomor HP pelanggan belum diisi. Isi di formulir invoice atau di tab Pelanggan (admin).');
-  const dl=daysLeft(i),due=dueOf(i);
-  openWA(num,`Selamat ${sapa()}, ${tc(i.name)}. Kami mengingatkan tagihan invoice ${nf(i.n)} tanggal ${dmy(i.date)} sebesar ${rp(sisa(i))}${paidOf(i)?' (sisa setelah cicilan)':''}${due?`, jatuh tempo ${dmy(due)}${dl<0?` (telat ${-dl} hari)`:''}`:''}. Mohon konfirmasi pembayarannya. Terima kasih.`)}
+  openWA(num,fillTpl(waTpl().one,ctxOne(i)))}
 function remindAll(k){const n=K()[k],c=DB.cus[n]||{},l=DB.inv.filter(i=>i.name==n&&i.st=='b').sort((a,b)=>a.date<b.date?-1:1);
   if(!l.length)return say('Pelanggan ini tidak punya tagihan.');const num=waNum(c.hp);if(!num)return say('Nomor HP belum diisi. Ketuk Ubah pelanggan untuk menambahkannya.');
-  openWA(num,`Selamat ${sapa()}, ${tc(n)}. Kami mengingatkan tagihan berikut:\n`+l.slice(0,8).map(i=>`• ${nf(i.n)} (${dmy(i.date)}) ${rp(sisa(i))}${dueOf(i)?' JT '+dmy(dueOf(i)):''}`).join('\n')+(l.length>8?`\n…dan ${l.length-8} invoice lain`:'')+`\nTotal: ${rp(sum(l,sisa))}\nMohon konfirmasi pembayarannya. Terima kasih.`)}
+  openWA(num,fillTpl(waTpl().all,ctxAll(n,l)))}
+let WAF='wa_1';
+const PH1=[['salam','Selamat siang'],['nama','Nama'],['invoice','No. invoice'],['tanggal','Tgl invoice'],['sisa','Sisa tagihan'],['total','Total bersih'],['tempo','Jatuh tempo'],['jatuh_tempo','Tgl jatuh tempo'],['hari_telat','Hari telat'],['cicil','Ket. cicilan'],['usaha','Nama usaha']],
+  PH2=[['salam','Selamat siang'],['nama','Nama'],['daftar','Daftar invoice'],['total','Total sisa'],['jumlah','Jml invoice'],['usaha','Nama usaha']];
+function waSheet(){if(!ADMIN())return;const t=waTpl(),chip=l=>l.map(([k,x])=>`<button class=sm onclick="insPh('{${k}}')">${x}</button>`).join('');
+  $('#dlg').innerHTML=`<h2 style="margin:0 0 4px">Teks pengingat WhatsApp</h2><small>Ketuk kotak teks, lalu ketuk kata di bawahnya untuk menyisipkan data otomatis. Pengaturan ini dipakai semua perangkat.</small>
+  <label style="display:block;margin-top:10px">Pengingat satu invoice</label><textarea class=in id="wa_1" style="height:auto;min-height:110px;padding:12px 16px" onfocus="WAF=this.id" oninput="waPrev()">${esc(t.one)}</textarea>
+  <div>${chip(PH1)}</div><div class=sb id="wa_p1" style="white-space:pre-wrap;background:var(--cd);border-radius:12px;padding:10px 12px;margin:8px 0"></div>
+  <label style="display:block;margin-top:10px">Pengingat semua tagihan satu pelanggan</label><textarea class=in id="wa_2" style="height:auto;min-height:130px;padding:12px 16px" onfocus="WAF=this.id" oninput="waPrev()">${esc(t.all)}</textarea>
+  <div>${chip(PH2)}</div><div class=sb id="wa_p2" style="white-space:pre-wrap;background:var(--cd);border-radius:12px;padding:10px 12px;margin:8px 0"></div>
+  <button class="s blk" onclick="waReset()">Kembalikan ke teks standar</button>
+  <div class=bar style="position:static"><button class=s onclick="$('#dlg').close()">Batal</button><button class=p onclick="waSave()">Simpan</button></div>`;WAF='wa_1';$('#dlg').showModal();waPrev()}
+function insPh(p){const t=$('#'+WAF),s=t.selectionStart??t.value.length,e=t.selectionEnd??s;t.value=t.value.slice(0,s)+p+t.value.slice(e);t.focus();t.selectionStart=t.selectionEnd=s+p.length;waPrev()}
+function waPrev(){const u=DB.inv.filter(i=>i.st=='b').sort((a,b)=>(dueOf(a)||'9').localeCompare(dueOf(b)||'9'))[0],
+  demo={n:'UTP15047',name:'H. NANA',area:'-',date:today(),amt:1500000,term:14,pays:[],adj:[]},i1=u||demo,l=u?DB.inv.filter(i=>i.name==u.name&&i.st=='b'):[demo];
+  $('#wa_p1').textContent='Pratinjau'+(u?'':' (contoh)')+':\n'+fillTpl($('#wa_1').value,ctxOne(i1));$('#wa_p2').textContent='Pratinjau'+(u?'':' (contoh)')+':\n'+fillTpl($('#wa_2').value,ctxAll(i1.name,l))}
+function waReset(){$('#wa_1').value=DEF1;$('#wa_2').value=DEF2;waPrev()}
+function waSave(){const a=$('#wa_1').value.trim()||DEF1,b=$('#wa_2').value.trim()||DEF2;setCus('~PESAN',{nm:'~PESAN',one:a,all:b}).catch(fail);$('#dlg').close();say('Teks pengingat disimpan.')}
 
 /* ---------- Hapus otomatis invoice lunas (hanya dijalankan oleh admin) ---------- */
 let SWEPT=0;
@@ -527,7 +552,7 @@ function adSheet(){const a=AD();
   <div class=bar style="position:static"><button class=s onclick="$('#dlg').close()">Batal</button><button class=p onclick="saveAD()">Simpan</button></div>`;$('#dlg').showModal()}
 function saveAD(){localStorage.adOn=$('#ad_on').value;localStorage.adDays=Math.max(1,Math.min(3650,+$('#ad_d').value||14));localStorage.removeItem('adOK');$('#dlg').close();render();sweep()}
 const localHas=()=>{try{return(JSON.parse(localStorage.db||'null')?.inv||[]).length>0}catch(_){return false}};
-const acct=()=>`<div class=card style="display:block;margin-top:18px"><div class=row2><span>Masuk sebagai</span><b>${ADMIN()?'Admin':'Petugas'}</b></div>${ADMIN()?`<div class=row2 style="margin-top:8px"><span>Cadangan terakhir</span><b>${localStorage.lastBackup?dmy(localStorage.lastBackup):'belum pernah'}</b></div><button class="s blk" onclick="kopSheet()">Kop laporan: ${kop().nama?esc(kop().nama):'belum diisi'}</button><button class="s blk" onclick="backupSheet()">Cadangkan data</button><button class="s blk" onclick="$('#rest').click()">Pulihkan dari cadangan</button><button class="s blk" onclick="adSheet()">Hapus otomatis invoice lunas: ${AD().on?'Aktif · '+AD().days+' hari':'Mati'}</button>`:''}${ADMIN()&&localHas()?`<button class="s blk" onclick="importLocal()">Unggah data dari perangkat ini ke cloud</button>`:''}<button class="s blk" onclick="AU.signOut()">Keluar</button></div>`;
+const acct=()=>`<div class=card style="display:block;margin-top:18px"><div class=row2><span>Masuk sebagai</span><b>${ADMIN()?'Admin':'Petugas'}</b></div>${ADMIN()?`<div class=row2 style="margin-top:8px"><span>Cadangan terakhir</span><b>${localStorage.lastBackup?dmy(localStorage.lastBackup):'belum pernah'}</b></div><button class="s blk" onclick="waSheet()">Teks pengingat WhatsApp</button><button class="s blk" onclick="kopSheet()">Kop laporan: ${kop().nama?esc(kop().nama):'belum diisi'}</button><button class="s blk" onclick="backupSheet()">Cadangkan data</button><button class="s blk" onclick="$('#rest').click()">Pulihkan dari cadangan</button><button class="s blk" onclick="adSheet()">Hapus otomatis invoice lunas: ${AD().on?'Aktif · '+AD().days+' hari':'Mati'}</button>`:''}${ADMIN()&&localHas()?`<button class="s blk" onclick="importLocal()">Unggah data dari perangkat ini ke cloud</button>`:''}<button class="s blk" onclick="AU.signOut()">Keluar</button></div>`;
 async function importLocal(){const o=JSON.parse(localStorage.db||'null');if(!o)return;
   if(!await ask(`Unggah ${o.inv.length} invoice dan ${Object.keys(o.cus||{}).length} pelanggan dari perangkat ini ke cloud?`))return;wait(1,'Mengunggah data…');
   try{for(const i0 of o.inv){const i={...i0};if(!i.pays)i.pays=i.st&&i.st!='b'?[{d:i.date,m:i.st,a:i.amt,note:i.note||'',pk:i.proof?i.n:''}]:[];
