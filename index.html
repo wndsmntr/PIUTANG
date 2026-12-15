@@ -262,7 +262,7 @@ const stat=i=>{if(i.st!='b')return['Lunas','#3f7d58'];const d=daysLeft(i),p=paid
   return d!=null&&d<0?[p?'Dibayar sebagian · telat':'Telat','#b3261e']:p?['Dibayar sebagian','#a06a21']:['Belum dibayar','#a06a21']};
 const dueLine=i=>{if(i.st!='b')return'';const d=daysLeft(i);return d==null?'':`Jatuh tempo ${dmy(dueOf(i))} (${d<0?'telat '+(-d)+' hari':d==0?'hari ini':d+' hari lagi'})`};
 const cardHTML=i=>{const[l,c]=stat(i),dl=dueLine(i);
-  return `<div class=inv style="--ac:${c}" onclick="detail('${esc(i.n)}')"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am>${rp(i.st=='b'?sisa(i):net(i))}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><span class=pill style="color:${c}">${l}</span>${dl?`<div class=sb>${dl}</div>`:''}</div>`};
+  return `<div class=inv style="--ac:${c}" onclick="detail('${esc(i.n)}')"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am>${rp(i.st=='b'?sisa(i):net(i))}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><div class=sb>Tgl invoice ${dmy(i.date)}${i.pays.length?` · Bayar terakhir ${dmy(lastPay(i))}`:''}</div><span class=pill style="color:${c}">${l}</span>${dl?`<div class=sb>${dl}</div>`:''}</div>`};
 let FD0='',FD1='';
 const inD=i=>(!FD0||i.date>=FD0)&&(!FD1||i.date<=FD1),
   cntLine=l=>`<small>${l.length} invoice · ${flt=='l'?'Total lunas':flt=='x'?'Total':'Sisa tagihan'} ${rp(sum(l,flt=='l'?net:flt=='x'?(i=>i.amt):sisa))}${FD0||FD1?' · tanggal invoice '+(FD0?dmy(FD0):'…')+' sampai '+(FD1?dmy(FD1):'…'):''}</small>`;
@@ -359,7 +359,7 @@ function doVoid(n){const i=DB.inv.find(x=>x.n==n),note=$('#v_n').value.trim();in
 function restoreInv(n){const i=DB.void.find(x=>x.n==n);if(!ADMIN()||!i)return;inv$().doc(idOf(n)).update({void:0}).catch(fail);
   DB.void=DB.void.filter(x=>x.n!=n);i.void=0;DB.inv.push(i);calc(i);$('#dlg').close();refresh()}
 async function delVoid(n){if(!ADMIN())return;if(await ask('Hapus permanen invoice batal '+n+'?')){inv$().doc(idOf(n)).delete().catch(fail);delProof('src:'+n);DB.void=DB.void.filter(x=>x.n!=n);$('#dlg').close();refresh()}}
-const cardVoid=i=>`<div class=inv style="--ac:#8a8f9a" onclick="voidDetail('${esc(i.n)}')"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am style="text-decoration:line-through">${rp(i.amt)}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><span class=pill style="color:#8a8f9a">Dibatalkan</span>${i.voidNote?`<div class=sb>${esc(i.voidNote)}</div>`:''}</div>`;
+const cardVoid=i=>`<div class=inv style="--ac:#8a8f9a" onclick="voidDetail('${esc(i.n)}')"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am style="text-decoration:line-through">${rp(i.amt)}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><div class=sb>Tgl invoice ${dmy(i.date)}</div><span class=pill style="color:#8a8f9a">Dibatalkan</span>${i.voidNote?`<div class=sb>${esc(i.voidNote)}</div>`:''}</div>`;
 function voidDetail(n){const i=DB.void.find(x=>x.n==n);if(!i)return;
   $('#dlg').innerHTML=`<h2 style="margin:0">${esc(tc(i.name))}</h2><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)} · ${dmy(i.date)}</div><span class=pill style="color:#8a8f9a">Dibatalkan ${i.voidAt?dmy(i.voidAt):''}</span>
   <div class=card style="display:block"><div class=row2><span>Total</span><b class=m>${rp(i.amt)}</b></div>${i.voidNote?`<div class=sb style="margin-top:6px">Alasan: ${esc(i.voidNote)}</div>`:''}</div>
