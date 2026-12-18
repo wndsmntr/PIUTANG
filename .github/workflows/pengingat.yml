@@ -1,0 +1,18 @@
+name: Pengingat piutang
+on:
+  schedule:
+    - cron: '0 1 * * *'        # 01:00 UTC = 08:00 WIB
+  workflow_dispatch:           # tombol "Run workflow" untuk uji coba
+jobs:
+  kirim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install firebase-admin@12 --no-save --no-audit --no-fund
+      - run: node notify/send.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ALWAYS: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}   # uji coba manual selalu mengirim
