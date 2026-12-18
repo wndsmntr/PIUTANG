@@ -71,7 +71,7 @@ async function getProof(k){const d=await fil$().doc(idOf(k)).get();if(!d.exists)
 const delProof=k=>fil$().doc(idOf(k)).delete().catch(()=>{});
 function refresh(){const a=document.activeElement;if(a&&a.tagName=='INPUT'&&a.closest('#v')&&$('#list'))updList();else render()}
 addEventListener('unhandledrejection',e=>say(e.reason?.message||e.reason));
-const LIBS={pdf:['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'],xls:['https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'],pdfjs:['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'],ocr:['https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js'],fb:['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js']},LD={};
+const LIBS={pdf:['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'],xls:['https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'],pdfjs:['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'],ocr:['https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js'],fbm:['https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js'],fb:['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js']},LD={};
 const load=u=>LD[u]||(LD[u]=new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>{delete LD[u];no(new Error('Gagal memuat komponen. Periksa koneksi internet.'))};document.head.append(e)}));
 const need=async k=>{for(const u of LIBS[k])await load(u)};
 function say(m){const t=$('#toast');t.textContent=m;try{t.hidePopover();t.showPopover()}catch(_){}clearTimeout(say.t);say.t=setTimeout(()=>{try{t.hidePopover()}catch(_){}},5000)}
@@ -507,6 +507,23 @@ const waNum=h=>{let d=String(h||'').replace(/\D/g,'');if(!d)return'';if(d.starts
 const sapa=()=>{const h=(+new Date().toLocaleString('en-GB',{hour:'numeric',hour12:false,timeZone:'Asia/Jakarta'}))%24;return h<11?'pagi':h<15?'siang':h<18?'sore':'malam'};
 function openWA(num,t){const w=window.open(`https://wa.me/${num}?text=${encodeURIComponent(t)}`,'_blank');
   if(!w){try{navigator.clipboard.writeText(t)}catch(_){}say('WhatsApp tidak bisa dibuka dari sini. Teks pengingat sudah disalin, tempel di WhatsApp.')}}
+/* ---------- Notifikasi layar kunci (Web Push lewat Firebase Cloud Messaging) ---------- */
+const sha=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
+async function pushToggle(){
+  if(localStorage.pushTok)return pushOff();
+  if(!('Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window))return say('Perangkat ini belum mendukung notifikasi. Di iPhone (iOS 16.4 atau lebih baru): pasang aplikasi lewat Bagikan > Tambah ke Layar Utama, lalu buka dari ikon di layar utama.');
+  if(!window.FB_CONFIG||!FB_CONFIG.vapidKey||/^ISI/.test(FB_CONFIG.vapidKey))return say('Kunci Web Push belum diisi di config.js. Lihat PANDUAN-NOTIFIKASI.md.');
+  try{const perm=await Notification.requestPermission();
+    if(perm!='granted')return say('Izin notifikasi tidak diberikan. Ubah di Pengaturan iPhone > Notifikasi > Piutang.');
+    await need('fbm');const reg=await navigator.serviceWorker.ready,tok=await firebase.messaging().getToken({vapidKey:FB_CONFIG.vapidKey,serviceWorkerRegistration:reg});
+    if(!tok)throw new Error('Token notifikasi tidak diterima.');
+    const id=await sha(tok);await FS.collection('devices').doc(id).set({token:tok,role:ROLE,at:Date.now(),ua:navigator.userAgent.slice(0,120)});
+    localStorage.pushTok=tok;localStorage.pushId=id;say('Notifikasi diaktifkan di perangkat ini.');render()
+  }catch(e){say('Gagal mengaktifkan notifikasi: '+(e.message||e.code))}}
+async function pushOff(){try{await FS.collection('devices').doc(localStorage.pushId).delete()}catch(_){}
+  try{await need('fbm');await firebase.messaging().deleteToken()}catch(_){}
+  delete localStorage.pushTok;delete localStorage.pushId;say('Notifikasi dimatikan di perangkat ini.');render()}
+
 /* ---------- Teks pengingat WhatsApp yang bisa diatur ---------- */
 const DEF1='{salam}, {nama}. Kami mengingatkan tagihan invoice {invoice} tanggal {tanggal} sebesar {sisa}{cicil}{tempo}. Mohon konfirmasi pembayarannya. Terima kasih.',
   DEF2='{salam}, {nama}. Kami mengingatkan tagihan berikut:\n{daftar}\nTotal: {total}\nMohon konfirmasi pembayarannya. Terima kasih.';
@@ -558,7 +575,7 @@ function adSheet(){const a=AD();
   <div class=bar style="position:static"><button class=s onclick="$('#dlg').close()">Batal</button><button class=p onclick="saveAD()">Simpan</button></div>`;$('#dlg').showModal()}
 function saveAD(){localStorage.adOn=$('#ad_on').value;localStorage.adDays=Math.max(1,Math.min(3650,+$('#ad_d').value||14));localStorage.removeItem('adOK');$('#dlg').close();render();sweep()}
 const localHas=()=>{try{return(JSON.parse(localStorage.db||'null')?.inv||[]).length>0}catch(_){return false}};
-const acct=()=>`<div class=card style="display:block;margin-top:18px"><div class=row2><span>Masuk sebagai</span><b>${ADMIN()?'Admin':'Petugas'}</b></div>${ADMIN()?`<div class=row2 style="margin-top:8px"><span>Cadangan terakhir</span><b>${localStorage.lastBackup?dmy(localStorage.lastBackup):'belum pernah'}</b></div><button class="s blk" onclick="waSheet()">Teks pengingat WhatsApp</button><button class="s blk" onclick="kopSheet()">Kop laporan: ${kop().nama?esc(kop().nama):'belum diisi'}</button><button class="s blk" onclick="backupSheet()">Cadangkan data</button><button class="s blk" onclick="$('#rest').click()">Pulihkan dari cadangan</button><button class="s blk" onclick="adSheet()">Hapus otomatis invoice lunas: ${AD().on?'Aktif · '+AD().days+' hari':'Mati'}</button>`:''}${ADMIN()&&localHas()?`<button class="s blk" onclick="importLocal()">Unggah data dari perangkat ini ke cloud</button>`:''}<button class="s blk" onclick="AU.signOut()">Keluar</button></div>`;
+const acct=()=>`<div class=card style="display:block;margin-top:18px"><div class=row2><span>Masuk sebagai</span><b>${ADMIN()?'Admin':'Petugas'}</b></div>${ADMIN()?`<div class=row2 style="margin-top:8px"><span>Cadangan terakhir</span><b>${localStorage.lastBackup?dmy(localStorage.lastBackup):'belum pernah'}</b></div><button class="s blk" onclick="waSheet()">Teks pengingat WhatsApp</button><button class="s blk" onclick="kopSheet()">Kop laporan: ${kop().nama?esc(kop().nama):'belum diisi'}</button><button class="s blk" onclick="backupSheet()">Cadangkan data</button><button class="s blk" onclick="$('#rest').click()">Pulihkan dari cadangan</button><button class="s blk" onclick="adSheet()">Hapus otomatis invoice lunas: ${AD().on?'Aktif · '+AD().days+' hari':'Mati'}</button>`:''}${ADMIN()&&localHas()?`<button class="s blk" onclick="importLocal()">Unggah data dari perangkat ini ke cloud</button>`:''}<button class="s blk" onclick="pushToggle()">Notifikasi layar kunci: ${localStorage.pushTok?'Aktif':'Mati'}</button><button class="s blk" onclick="AU.signOut()">Keluar</button></div>`;
 async function importLocal(){const o=JSON.parse(localStorage.db||'null');if(!o)return;
   if(!await ask(`Unggah ${o.inv.length} invoice dan ${Object.keys(o.cus||{}).length} pelanggan dari perangkat ini ke cloud?`))return;wait(1,'Mengunggah data…');
   try{for(const i0 of o.inv){const i={...i0};if(!i.pays)i.pays=i.st&&i.st!='b'?[{d:i.date,m:i.st,a:i.amt,note:i.note||'',pk:i.proof?i.n:''}]:[];
