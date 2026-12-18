@@ -21,5 +21,10 @@ service cloud.firestore {
       allow read, create: if isAdmin() || isStaff();
       allow update, delete: if isAdmin();
     }
+    // Perangkat notifikasi: admin dan petugas boleh mendaftar/melepas perangkatnya. Hanya admin yang boleh membaca.
+    match /devices/{id} {
+      allow read: if isAdmin();
+      allow create, update, delete: if isAdmin() || isStaff();
+    }
   }
 }
