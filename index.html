@@ -26,12 +26,19 @@ dialog{width:100%;max-width:640px;margin:auto auto 0;border:0;border-radius:24px
 .w{background:var(--ob);color:var(--o);border-radius:10px;padding:8px 12px;font-size:13px;margin:4px 0}.ok{background:var(--gb);color:var(--g);border-radius:10px;padding:8px 12px;font-size:13px}
 .b.late{background:#fde2e0;color:#b3261e}@media(prefers-color-scheme:dark){.b.late{background:#4a1d1a;color:#ffb4ab}}
 button,input,select{font-family:inherit}
-@supports (-webkit-touch-callout:none){input[type=date].in[value=""]::before{content:'Pilih tanggal';color:var(--mu)}}
+@supports (-webkit-touch-callout:none){input[type=date].in[value=""]::before{content:attr(data-ph);color:var(--mu);white-space:nowrap;font-size:14px}}
 input[type=date].in{display:flex;align-items:center;justify-content:center;min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;text-align:center;line-height:normal}
 input[type=date].in::-webkit-date-and-time-value{text-align:center;margin:0 auto}
 input[type=date].in::-webkit-datetime-edit{padding:0}
 .hero{background:var(--pr);color:#fff;border-radius:22px;padding:20px 22px;margin:6px 0 14px}.hero small{color:#d6e2f3;font-size:15px}.hero .big{font-size:36px;font-weight:700;letter-spacing:-.5px;line-height:1.15;margin:2px 0 14px}
 .hd{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);margin:0 -16px;padding:8px 16px 2px;box-shadow:0 8px 8px -8px #0003}.hd::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:env(safe-area-inset-top,0px);background:var(--bg)}.hd.min .hide{display:none}
+.hd .lb{position:absolute;left:-9999px}
+.hd .hero{padding:14px 18px;margin:0 0 8px;border-radius:20px}.hd .hero small{font-size:13px}.hd .hero .big{font-size:27px;margin:0 0 8px}.hd .hero .ln{font-size:13px}.hd .hero .st{padding:3px 11px;font-size:13px}
+.hd .add{height:44px;font-size:16px;margin:0 0 8px;border-radius:16px}
+.hd .in,.hd select.in{height:44px;font-size:15px;margin:0 0 8px;border-radius:14px;padding:0 12px}
+.hd .rowf{display:flex;gap:8px}.hd .rowf>*{min-width:0}.hd .rowf .sr{flex:3}.hd .rowf select{flex:2}
+.hd .chip{padding:7px 16px;font-size:14px}.hd .chips{margin-bottom:2px}
+.hd label{font-size:12px}
 .hero .st{background:#ffffff26;border-radius:999px;padding:5px 13px;cursor:pointer;font-size:14px;white-space:nowrap}.hero .ln{display:flex;gap:22px;flex-wrap:wrap;font-size:15px}
 .add{width:100%;height:56px;border:0;border-radius:20px;background:var(--pr);color:#fff;font:700 18px inherit;font-family:inherit;margin:0 0 20px}
 .lb{display:block;font-size:17px;font-weight:600;color:var(--tx);margin:0 0 8px}
@@ -276,10 +283,10 @@ function vInv(){const AR=[...new Set(DB.inv.map(i=>i.area).filter(Boolean))].sor
   const LH=listHTML(),LA=DB.inv.filter(inA),nL=LA.filter(i=>i.st!='b').length,nC=LA.filter(i=>i.st=='b'&&paidOf(i)>0).length,nB=LA.filter(i=>i.st=='b'&&!paidOf(i)).length,sisaT=sum(LA.filter(i=>i.st=='b'),sisa),paidT=LA.reduce((a,i)=>a+paidOf(i),0),jt=lateList().filter(inA).length;
   return `<div id=hd class="hd ${HC?'min':''}"><div class=hide><div class=hero><small>Sisa tagihan${FA?' · '+esc(FA):''}</small><div class="big m">${rp(sisaT)}</div><div class=ln><span>Sudah terbayar ${rp(paidT)}</span><span ${jt?'style="cursor:pointer;font-weight:700" onclick="flt=\'jt\';LIM=40;render()"':''}>${jt?'⚠ ':''}${jt} jatuh tempo</span></div><div class=ln style="margin-top:12px;gap:8px"><span class=st onclick="flt='b';LIM=40;render()">Belum lunas <b>${nB+nC}</b></span><span class=st onclick="flt='c';LIM=40;render()">Cicil <b>${nC}</b></span><span class=st onclick="flt='l';LIM=40;render()">Lunas <b>${nL}</b></span></div></div>
   <button class=add onclick="addSheet()">Tambah invoice</button>
-  <label class=lb for=qs>Cari invoice</label><input id=qs class="in sr" placeholder="Nomor, nama, atau alamat" value="${esc(q)}" oninput="q=this.value;LIM=40;clearTimeout(window.qt);window.qt=setTimeout(()=>updList(),200)">
-  <label class=lb for=fa style="margin-top:4px">Area</label><select id=fa class=in onchange="FA=this.value;localStorage.fa=FA;if(FA){area=localStorage.area=FA}SA=FA;LIM=40;render()"><option value="">Semua area</option>${AR.map(a=>`<option ${a==FA?'selected':''}>${esc(a)}</option>`).join('')}</select>
+  <div class=rowf><label class=lb for=qs>Cari invoice</label><input id=qs class="in sr" placeholder="Cari nomor, nama, alamat" value="${esc(q)}" oninput="q=this.value;LIM=40;clearTimeout(window.qt);window.qt=setTimeout(()=>updList(),200)">
+  <label class=lb for=fa style="margin-top:4px">Area</label><select id=fa class=in onchange="FA=this.value;localStorage.fa=FA;if(FA){area=localStorage.area=FA}SA=FA;LIM=40;render()"><option value="">Semua area</option>${AR.map(a=>`<option ${a==FA?'selected':''}>${esc(a)}</option>`).join('')}</select></div>
   </div><div class=chips>${[['all','Semua'],['jt','Jatuh tempo'],['b','Belum lunas'],['c','Cicil'],['l','Lunas'],['x','Batal']].map(([k,t])=>`<button class="chip ${flt==k?'on':''}" onclick="flt='${k}';LIM=40;render()">${t}</button>`).join('')}</div>
-  <div class=hide><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 0"><div><label style="font-size:13px">Tanggal invoice dari</label><input class=in type=date value="${FD0}" onchange="FD0=this.value;LIM=40;render()"></div><div><label style="font-size:13px">Sampai</label><input class=in type=date value="${FD1}" onchange="FD1=this.value;LIM=40;render()"></div></div>${FD0||FD1?`<button class=sm style="margin:0 0 10px" onclick="FD0='';FD1='';LIM=40;render()">Hapus filter tanggal</button>`:''}
+  <div class=hide><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 0"><div><label style="font-size:13px">Tanggal invoice dari</label><input class=in type=date data-ph="Dari tanggal" value="${FD0}" onchange="FD0=this.value;LIM=40;render()"></div><div><label style="font-size:13px">Sampai</label><input class=in type=date data-ph="Sampai tanggal" value="${FD1}" onchange="FD1=this.value;LIM=40;render()"></div></div>${FD0||FD1?`<button class=sm style="margin:0 0 10px" onclick="FD0='';FD1='';LIM=40;render()">Hapus filter tanggal</button>`:''}
   </div><div class=row2 style="align-items:center;padding:2px 0 4px"><div id=cnt>${CNT}</div><button class=sm style="margin:0 0 0 8px;white-space:nowrap" onclick="HC=!HC;localStorage.hdMin=HC?'1':'';render()">${HC?'Tampilkan filter':'Ciutkan'}</button></div></div>
   <div id=list>${LH}</div>`}
 function addSheet(){need('ocr').catch(()=>{});$('#dlg').innerHTML=`<h2 style="margin:0 0 4px">Tambah invoice</h2><small>Pilih cara memasukkan invoice</small>
