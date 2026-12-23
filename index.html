@@ -53,6 +53,7 @@ input[type=date].in::-webkit-datetime-edit{padding:0}
 .blk{display:block;width:100%;margin-top:10px}
 #tab button{font-size:13px;font-weight:600}#tab .on{color:var(--pr)}
 #tab svg{width:26px;height:26px;display:block;margin:0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#tab .on svg{stroke-width:2.5}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #login{position:fixed;inset:0;z-index:40;background:var(--bg);display:none;overflow:auto;padding:max(24px,env(safe-area-inset-top)) 20px 24px}
 #toast{position:fixed;inset:auto 16px 90px 16px;margin:0;width:auto;background:var(--pr);color:var(--pt);border:0;border-radius:12px;padding:12px 14px;font-size:14px}
 #busy{position:fixed;inset:0;background:#000a;color:#fff;display:none;align-items:center;justify-content:center;z-index:9;font-size:17px}
@@ -300,9 +301,9 @@ function vInv(){const AR=[...new Set(DB.inv.map(i=>i.area).filter(Boolean))].sor
   </div><div class=row2 style="align-items:center;padding:2px 0 4px"><div id=cnt>${CNT}</div><button class=sm style="margin:0 0 0 8px;white-space:nowrap" onclick="HC=!HC;localStorage.hdMin=HC?'1':'';render()">${HC?'Tampilkan filter':'Ciutkan'}</button></div></div>
   <div id=list>${LH}</div>`}
 function addSheet(){need('ocr').catch(()=>{});$('#dlg').innerHTML=`<h2 style="margin:0 0 4px">Tambah invoice</h2><small>Pilih cara memasukkan invoice</small>
-  <button class="p blk" style="height:56px" onclick="$('#dlg').close();$('#cam').click()">📷 Foto nota</button>
-  <button class="p blk" style="height:56px" onclick="$('#dlg').close();$('#fil').click()">📁 Dari berkas (gambar, PDF, teks)</button>
-  <button class="s blk" style="height:56px" onclick="openForm({n:'',name:'',addr:'',area:area,date:iso(new Date()),amt:'',st:'',issues:[]})">✍️ Input manual</button>
+  <button class="p blk" style="height:56px;display:flex;align-items:center;justify-content:center;gap:10px" onclick="$('#dlg').close();$('#cam').click()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>Foto nota</button>
+  <button class="p blk" style="height:56px;display:flex;align-items:center;justify-content:center;gap:10px" onclick="$('#dlg').close();$('#fil').click()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>Dari berkas (gambar, PDF, teks)</button>
+  <button class="s blk" style="height:56px;display:flex;align-items:center;justify-content:center;gap:10px" onclick="openForm({n:'',name:'',addr:'',area:area,date:iso(new Date()),amt:'',st:'',issues:[]})"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Input manual</button>
   <button class="s blk" style="border-color:transparent" onclick="$('#dlg').close()">Batal</button>`;$('#dlg').showModal()}
 function detail(n){const i=DB.inv.find(x=>x.n==n),[l,c]=stat(i);
   $('#dlg').innerHTML=`<h2 style="margin:0">${esc(tc(i.name))}</h2><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)} · ${dmy(i.date)}</div><span class=pill style="color:${c}">${l}</span>
