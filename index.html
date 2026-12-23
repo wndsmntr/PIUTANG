@@ -65,7 +65,7 @@ input[type=date].in::-webkit-datetime-edit{padding:0}
 <script>
 const $=s=>document.querySelector(s),DB={inv:[],cus:{},void:[]};
 const rp=n=>'Rp '+String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.'),sd=d=>{const[y,m,x]=d.split('-');return +x+'/'+ +m},sum=(l,f=i=>i.amt-adjSum(i))=>l.reduce((s,i)=>s+f(i),0);
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ST={b:'Belum bayar',c:'Lunas · Cash',t:'Lunas · Transfer',m:'Lunas · Campuran'},iso=d=>new Date(d.getTime()+7*36e5).toISOString().slice(0,10);
 const longDate=()=>new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Jakarta'});
 const idb=new Promise((ok,no)=>{const r=indexedDB.open('piutang',1);r.onupgradeneeded=()=>r.result.createObjectStore('proof');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
@@ -76,7 +76,7 @@ const ADMIN=()=>ROLE=='admin',idOf=s=>String(s).replace(/\//g,'_'),uid=()=>Date.
   fail=e=>say('Gagal menyimpan ke cloud: '+(e.code=='permission-denied'?'tidak ada izin untuk tindakan ini.':e.message));
 const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
 async function putProof(k,v){const data=await b64(v.blob);if(data.length>950000)throw new Error('Berkas terlalu besar untuk disimpan ke cloud (maksimal sekitar 600 KB).');fil$().doc(idOf(k)).set({name:v.name||'',type:v.type||'',data}).catch(fail)}
-async function getProof(k){const d=await fil$().doc(idOf(k)).get();if(!d.exists)return null;const x=d.data();return{name:x.name,type:x.type,blob:await(await fetch(x.data)).blob()}}
+async function getProof(k){const d=await fil$().doc(idOf(k)).get();if(!d.exists)return null;const x=d.data();if(!/^data:(image\/|application\/pdf;base64,)/.test(x.data||''))return null;return{name:x.name,type:x.type,blob:await(await fetch(x.data)).blob()}}
 const delProof=k=>fil$().doc(idOf(k)).delete().catch(()=>{});
 function refresh(){const a=document.activeElement;if(a&&a.tagName=='INPUT'&&a.closest('#v')&&$('#list'))updList();else render()}
 addEventListener('unhandledrejection',e=>say(e.reason?.message||e.reason));
@@ -192,11 +192,11 @@ function openForm(d,edit){PF=d.proofFile||null;SF=d.srcFile||null;
   <label>No. HP pelanggan (opsional, untuk pengingat WhatsApp)</label><input class=in id="f_hp" inputmode=tel value="${esc(d.hp||cu.hp||'')}" placeholder="mis. 0812 3456 7890">
   <label>Area / rute</label><input class=in id="f_area" list=al value="${esc(d.area)}"><datalist id=al>${areas.map(a=>`<option value="${esc(a)}">`).join('')}</datalist>
   <label>Jumlah (Rp)</label><input class="in m" id="f_amt" inputmode=decimal value="${d.amt}" placeholder="mis. 300.000" oninput="hint(this)"><small class=hint></small>
-  ${old?`<div class=card style="display:block">Terbayar <b>${rp(paidOf(old))}</b> · Sisa <b>${rp(sisa(old))}</b><br><button class=sm onclick="payForm('${esc(d.n)}')">Kelola pembayaran / cicilan</button></div>`
+  ${old?`<div class=card style="display:block">Terbayar <b>${rp(paidOf(old))}</b> · Sisa <b>${rp(sisa(old))}</b><br><button class=sm data-n="${esc(d.n)}" onclick="payForm(this.dataset.n)">Kelola pembayaran / cicilan</button></div>`
   :`<label>Status bayar</label><select id="f_st" onchange="$('#pbox').style.display=this.value=='t'?'block':'none'"><option value="">Pilih…</option>${['b','c','t'].map(k=>`<option value=${k} ${d.st==k?'selected':''}>${ST[k]}</option>`).join('')}</select>
   ${proofBox(0,d.st=='t',PF&&PF.name)}<label>Keterangan pembayaran (opsional)</label><input class=in id="f_note" value="${esc(d.note||'')}" placeholder="mis. BCA a.n. ...">`}
   <div class=bar style="position:static"><button class=s onclick="$('#dlg').close()">Batal</button><button class=p onclick="saveInv(${edit?1:0})">Simpan</button></div>
-  ${edit?`<button class=sm onclick="delInv('${esc(d.n)}')" style="color:#c0392b">Hapus invoice</button>`:''}`;
+  ${edit?`<button class=sm data-n="${esc(d.n)}" onclick="delInv(this.dataset.n)" style="color:#c0392b">Hapus invoice</button>`:''}`;
   $('#dlg').showModal();dueHint();hint($('#f_amt'))}
 function dueHint(){const t=+$('#f_term').value||0,d=$('#f_d').value;$('#duehint').textContent=t>0&&d?`Jatuh tempo: ${dmy(addDays(d,t))}`:''}
 function fillCus(n){const c=DB.cus[n.trim().toUpperCase()];if(c){if(!$('#f_addr').value)$('#f_addr').value=c.addr;if(c.area)$('#f_area').value=c.area;if(c.term&&!$('#f_term').value){$('#f_term').value=c.term;dueHint()}if(c.hp&&!$('#f_hp').value)$('#f_hp').value=c.hp;}}
@@ -237,7 +237,7 @@ async function shrink(f){
   if(f.size>600e3)throw new Error('Berkas terlalu besar (maksimal sekitar 600 KB). Gunakan foto atau kecilkan berkasnya.');
   return{name:f.name,type:f.type||'application/pdf',blob:f}}
 function payForm(n,file,pp){const i=DB.inv.find(x=>x.n==n);PF=file||null;SF=null;const s=sisa(i);PA=s;const t=!!file,a=pp?.amt&&pp.amt<=s?pp.amt:s;
-  const hist=i.pays.map((p,k)=>`<div class=it><div>${dmy(p.d)} · ${p.m=='t'?'Transfer':'Cash'}<small>${esc(p.note||'')}</small></div><div class=r><span class=m>${rp(p.a)}</span><br><button class=sm onclick="kwitansi('${esc(n)}',${k})">🧾 Kwitansi</button>${p.pk?`<button class=sm onclick="viewFile('${esc(p.pk)}','Bukti ${esc(n)}')">🧾 Bukti</button>`:''}${ADMIN()?`<button class=sm style="color:#c0392b" onclick="delPay('${esc(n)}',${k})">Hapus</button>`:''}</div></div>`).join('');
+  const hist=i.pays.map((p,k)=>`<div class=it><div>${dmy(p.d)} · ${p.m=='t'?'Transfer':'Cash'}<small>${esc(p.note||'')}</small></div><div class=r><span class=m>${rp(p.a)}</span><br><button class=sm data-n="${esc(n)}" onclick="kwitansi(this.dataset.n,${k})">🧾 Kwitansi</button>${p.pk?`<button class=sm data-pk="${esc(p.pk)}" data-n="${esc(n)}" onclick="viewFile(this.dataset.pk,'Bukti '+this.dataset.n)">🧾 Bukti</button>`:''}${ADMIN()?`<button class=sm style="color:#c0392b" data-n="${esc(n)}" onclick="delPay(this.dataset.n,${k})">Hapus</button>`:''}</div></div>`).join('');
   $('#dlg').innerHTML=`<h2 style="margin:0 0 4px">Pembayaran ${esc(n)}</h2><small>${esc(i.name)} · Total ${rp(net(i))}${dueOf(i)?' · Jatuh tempo '+dmy(dueOf(i)):''}</small>
   <div class=card style="display:block">Terbayar <b class="m g" style="display:inline;font-size:15px">${rp(paidOf(i))}</b> · Sisa <b class="m o" style="display:inline;font-size:15px">${rp(s)}</b></div>
   ${hist||'<small>Belum ada pembayaran.</small>'}
@@ -247,7 +247,7 @@ function payForm(n,file,pp){const i=DB.inv.find(x=>x.n==n);PF=file||null;SF=null
   <label>Jumlah dibayar (Rp)</label><input class="in m" id="p_a" inputmode=decimal value="${a}" placeholder="mis. 300.000" oninput="hint(this)"><small class=hint></small>
   <label>Metode pembayaran</label><select id="p_m" onchange="$('#pbox').style.display=this.value=='t'?'block':'none'"><option value=c>Cash</option><option value=t ${t?'selected':''}>Transfer</option></select>
   ${proofBox(0,t,file&&file.name)}<label>Keterangan (opsional)</label><input class=in id="p_note" value="${esc(pp?noteOf(pp):'')}" placeholder="mis. cicilan ke-1, BCA a.n. ...">
-  <button class=p style="width:100%" onclick="addPay('${esc(n)}')">Tambah pembayaran</button>`:'<div class=ok style="margin-top:8px">✓ Invoice ini sudah lunas.</div>'}
+  <button class=p style="width:100%" data-n="${esc(n)}" onclick="addPay(this.dataset.n)">Tambah pembayaran</button>`:'<div class=ok style="margin-top:8px">✓ Invoice ini sudah lunas.</div>'}
   <div class=bar style="position:static"><button class=s onclick="$('#dlg').close()">Tutup</button></div>`;
   $('#dlg').showModal();if(s>0)hint($('#p_a'))}
 async function addPay(n){const i=DB.inv.find(x=>x.n==n),a=parseRp($('#p_a').value),m=$('#p_m').value,s=sisa(i);
@@ -272,7 +272,7 @@ const stat=i=>{if(i.st!='b')return['Lunas','#3f7d58'];const d=daysLeft(i),p=paid
   return d!=null&&d<0?[p?'Dibayar sebagian · telat':'Telat','#b3261e']:p?['Dibayar sebagian','#a06a21']:['Belum dibayar','#a06a21']};
 const dueLine=i=>{if(i.st!='b')return'';const d=daysLeft(i);return d==null?'':`Jatuh tempo ${dmy(dueOf(i))} (${d<0?'telat '+(-d)+' hari':d==0?'hari ini':d+' hari lagi'})`};
 const cardHTML=i=>{const[l,c]=stat(i),dl=dueLine(i);
-  return `<div class=inv style="--ac:${c}" onclick="detail('${esc(i.n)}')"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am>${rp(i.st=='b'?sisa(i):net(i))}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><div class=sb>Tgl invoice ${dmy(i.date)}${i.pays.length?` · Bayar terakhir ${dmy(lastPay(i))}`:''}</div><span class=pill style="color:${c}">${l}</span>${dl?`<div class=sb>${dl}</div>`:''}</div>`};
+  return `<div class=inv style="--ac:${c}" data-n="${esc(i.n)}" onclick="detail(this.dataset.n)"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am>${rp(i.st=='b'?sisa(i):net(i))}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><div class=sb>Tgl invoice ${dmy(i.date)}${i.pays.length?` · Bayar terakhir ${dmy(lastPay(i))}`:''}</div><span class=pill style="color:${c}">${l}</span>${dl?`<div class=sb>${dl}</div>`:''}</div>`};
 let FD0='',FD1='',CNT='',FA=localStorage.fa||'',HC=!!localStorage.hdMin;function updList(){$('#list').innerHTML=listHTML();const c=$('#cnt');if(c)c.innerHTML=CNT}
 const inD=i=>(!FD0||i.date>=FD0)&&(!FD1||i.date<=FD1),inA=i=>!FA||i.area==FA,
   cntLine=l=>(CNT=`<small>${l.length} invoice · ${flt=='l'?'Total lunas':flt=='x'?'Total':'Sisa tagihan'} ${rp(sum(l,flt=='l'?net:flt=='x'?(i=>i.amt):sisa))}${FA?' · area '+esc(FA):''}${FD0||FD1?' · tanggal invoice '+(FD0?dmy(FD0):'…')+' sampai '+(FD1?dmy(FD1):'…'):''}</small>`,'');
@@ -297,12 +297,12 @@ function addSheet(){need('ocr').catch(()=>{});$('#dlg').innerHTML=`<h2 style="ma
 function detail(n){const i=DB.inv.find(x=>x.n==n),[l,c]=stat(i);
   $('#dlg').innerHTML=`<h2 style="margin:0">${esc(tc(i.name))}</h2><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)} · ${dmy(i.date)}</div><span class=pill style="color:${c}">${l}</span>
   <div class=card style="display:block"><div class=row2><span>Total</span><b class=m>${rp(i.amt)}</b></div>${adjSum(i)?`<div class=row2><span>Potongan (diskon/retur)</span><b class=m>-${rp(adjSum(i))}</b></div>`:''}<div class=row2><span>Terbayar</span><b class=m style="color:var(--g)">${rp(paidOf(i))}</b></div><div class=row2><span>Sisa</span><b class=m style="color:var(--o)">${rp(sisa(i))}</b></div>${dueLine(i)?`<div class=sb style="margin-top:6px">${dueLine(i)}</div>`:''}${ADMIN()&&AD().on&&adDue(i)?`<div class=sb style="margin-top:6px">Dihapus otomatis pada ${dmy(adDue(i))}</div>`:''}</div>
-  <button class="p blk" style="height:52px" onclick="payForm('${esc(n)}')">${i.st=='b'&&!paidOf(i)?'Bayar':'Pembayaran / cicilan'}</button>
-  ${i.st=='b'?`<button class="s blk" onclick="remind('${esc(n)}')">💬 Ingatkan via WhatsApp</button>`:''}
-  <button class="s blk" onclick="shareSheet(buildKartu(DB.inv.find(x=>x.n=='${esc(n)}').name))">📋 Kartu piutang pelanggan (PDF)</button>
-  ${i.src?`<button class="s blk" onclick="viewSrc('${esc(n)}')">📄 Lihat invoice</button>`:''}
-  ${ADMIN()?`<button class="s blk" onclick="edit('${esc(n)}')">Ubah invoice</button><button class="s blk" onclick="adjForm('${esc(n)}')">Diskon / retur</button><button class="s blk" onclick="voidInv('${esc(n)}')">Batalkan invoice</button>`:''}
-  ${ADMIN()?`<button class="s blk" style="color:#c0392b;border-color:#c0392b" onclick="delInv('${esc(n)}')">Hapus invoice</button>`:''}
+  <button class="p blk" style="height:52px" data-n="${esc(n)}" onclick="payForm(this.dataset.n)">${i.st=='b'&&!paidOf(i)?'Bayar':'Pembayaran / cicilan'}</button>
+  ${i.st=='b'?`<button class="s blk" data-n="${esc(n)}" onclick="remind(this.dataset.n)">💬 Ingatkan via WhatsApp</button>`:''}
+  <button class="s blk" data-n="${esc(n)}" onclick="shareSheet(buildKartu(DB.inv.find(x=>x.n==this.dataset.n).name))">📋 Kartu piutang pelanggan (PDF)</button>
+  ${i.src?`<button class="s blk" data-n="${esc(n)}" onclick="viewSrc(this.dataset.n)">📄 Lihat invoice</button>`:''}
+  ${ADMIN()?`<button class="s blk" data-n="${esc(n)}" onclick="edit(this.dataset.n)">Ubah invoice</button><button class="s blk" data-n="${esc(n)}" onclick="adjForm(this.dataset.n)">Diskon / retur</button><button class="s blk" data-n="${esc(n)}" onclick="voidInv(this.dataset.n)">Batalkan invoice</button>`:''}
+  ${ADMIN()?`<button class="s blk" style="color:#c0392b;border-color:#c0392b" data-n="${esc(n)}" onclick="delInv(this.dataset.n)">Hapus invoice</button>`:''}
   <button class="s blk" style="border-color:transparent" onclick="$('#dlg').close()">Tutup</button>`;$('#dlg').showModal()}
 
 function build(a,f,t){const x=DB.inv.filter(i=>i.area.toLowerCase()==a.toLowerCase()),d=(p,q)=>q.amt-p.amt||p.n.localeCompare(q.n),ds=(p,q)=>sisa(q)-sisa(p)||p.n.localeCompare(q.n),
@@ -348,14 +348,14 @@ async function saveCus(k){if(!ADMIN())return;const o=K()[k],n=$('#c_n').value.tr
   b.commit().catch(fail);$('#dlg').close()}
 async function delCus(k){if(!ADMIN())return;const n=K()[k];if(await ask(`Hapus pelanggan ${n}? Invoice tidak ikut terhapus.`)){cus$().doc(idOf(n)).delete().catch(fail);$('#dlg').close()}}
 /* ---------- Diskon, retur, pembatalan invoice ---------- */
-function adjForm(n){const i=DB.inv.find(x=>x.n==n);if(!i)return;const s=sisa(i),h=(i.adj||[]).map((a,k)=>`<div class=it><div>${dmy(a.d)} · ${a.t=='retur'?'Retur':'Diskon'}<small>${esc(a.note||'')}</small></div><div class=r><span class=m>-${rp(a.a)}</span><br><button class=sm style="color:#c0392b" onclick="delAdj('${esc(n)}',${k})">Hapus</button></div></div>`).join('');
+function adjForm(n){const i=DB.inv.find(x=>x.n==n);if(!i)return;const s=sisa(i),h=(i.adj||[]).map((a,k)=>`<div class=it><div>${dmy(a.d)} · ${a.t=='retur'?'Retur':'Diskon'}<small>${esc(a.note||'')}</small></div><div class=r><span class=m>-${rp(a.a)}</span><br><button class=sm style="color:#c0392b" data-n="${esc(n)}" onclick="delAdj(this.dataset.n,${k})">Hapus</button></div></div>`).join('');
   $('#dlg').innerHTML=`<h2 style="margin:0 0 4px">Diskon / retur ${esc(nf(n))}</h2><small>${esc(tc(i.name))} · Total ${rp(i.amt)}</small>
   <div class=card style="display:block"><div class=row2><span>Potongan</span><b class=m>${rp(adjSum(i))}</b></div><div class=row2><span>Tagihan bersih</span><b class=m>${rp(net(i))}</b></div><div class=row2><span>Sisa</span><b class="m o">${rp(s)}</b></div></div>
   ${h||'<small>Belum ada potongan.</small>'}
   ${s>0?`<h3 style="margin:14px 0 4px">Tambah potongan</h3><label>Jenis</label><select id="a_t" class=in><option value=diskon>Diskon</option><option value=retur>Retur barang</option></select>
   <label>Tanggal</label><input class=in type=date id="a_d" value="${iso(new Date())}"><label>Jumlah (Rp)</label><input class="in m" id="a_a" inputmode=decimal placeholder="mis. 50.000" oninput="hint(this)"><small class=hint></small>
-  <label>Keterangan (opsional)</label><input class=in id="a_n" placeholder="mis. retur 2 bal rusak"><button class=p style="width:100%" onclick="saveAdj('${esc(n)}')">Tambah potongan</button>`:'<small>Tidak ada sisa tagihan yang bisa dipotong.</small>'}
-  <div class=bar style="position:static"><button class=s onclick="detail('${esc(n)}')">Kembali</button></div>`;$('#dlg').showModal()}
+  <label>Keterangan (opsional)</label><input class=in id="a_n" placeholder="mis. retur 2 bal rusak"><button class=p style="width:100%" data-n="${esc(n)}" onclick="saveAdj(this.dataset.n)">Tambah potongan</button>`:'<small>Tidak ada sisa tagihan yang bisa dipotong.</small>'}
+  <div class=bar style="position:static"><button class=s data-n="${esc(n)}" onclick="detail(this.dataset.n)">Kembali</button></div>`;$('#dlg').showModal()}
 function saveAdj(n){const i=DB.inv.find(x=>x.n==n),a=parseRp($('#a_a').value);if(!ADMIN())return;
   if(!a)return say('Isi jumlah potongan.');if(a>sisa(i))return say(`Potongan melebihi sisa tagihan (${rp(sisa(i))}).`);
   i.adj=[...(i.adj||[]),{id:uid(),d:$('#a_d').value||iso(new Date()),t:$('#a_t').value,a,note:$('#a_n').value.trim()}];calc(i);
@@ -366,17 +366,17 @@ function voidInv(n){const i=DB.inv.find(x=>x.n==n);if(!ADMIN()||!i)return;
   if(paidOf(i)>0)return say('Invoice ini sudah ada pembayaran. Hapus pembayarannya dulu, atau gunakan diskon/retur.');
   $('#dlg').innerHTML=`<h2 style="margin:0 0 4px">Batalkan invoice</h2><small>${esc(nf(i.n))} · ${esc(tc(i.name))} · ${rp(net(i))}. Invoice yang dibatalkan tidak dihitung di piutang dan laporan, tetapi tetap tersimpan (filter Batal) dan bisa dipulihkan.</small>
   <label style="display:block;margin-top:10px">Alasan (opsional)</label><input class=in id="v_n" placeholder="mis. salah input">
-  <div class=bar style="position:static"><button class=s onclick="detail('${esc(n)}')">Kembali</button><button class=p style="background:#b3261e;border-color:#b3261e" onclick="doVoid('${esc(n)}')">Batalkan</button></div>`;$('#dlg').showModal()}
+  <div class=bar style="position:static"><button class=s data-n="${esc(n)}" onclick="detail(this.dataset.n)">Kembali</button><button class=p style="background:#b3261e;border-color:#b3261e" data-n="${esc(n)}" onclick="doVoid(this.dataset.n)">Batalkan</button></div>`;$('#dlg').showModal()}
 function doVoid(n){const i=DB.inv.find(x=>x.n==n),note=$('#v_n').value.trim();inv$().doc(idOf(n)).update({void:1,voidAt:today(),voidNote:note}).catch(fail);
   DB.inv=DB.inv.filter(x=>x.n!=n);Object.assign(i,{void:1,voidAt:today(),voidNote:note});DB.void.push(i);$('#dlg').close();refresh()}
 function restoreInv(n){const i=DB.void.find(x=>x.n==n);if(!ADMIN()||!i)return;inv$().doc(idOf(n)).update({void:0}).catch(fail);
   DB.void=DB.void.filter(x=>x.n!=n);i.void=0;DB.inv.push(i);calc(i);$('#dlg').close();refresh()}
 async function delVoid(n){if(!ADMIN())return;if(await ask('Hapus permanen invoice batal '+n+'?')){inv$().doc(idOf(n)).delete().catch(fail);delProof('src:'+n);DB.void=DB.void.filter(x=>x.n!=n);$('#dlg').close();refresh()}}
-const cardVoid=i=>`<div class=inv style="--ac:#8a8f9a" onclick="voidDetail('${esc(i.n)}')"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am style="text-decoration:line-through">${rp(i.amt)}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><div class=sb>Tgl invoice ${dmy(i.date)}</div><span class=pill style="color:#8a8f9a">Dibatalkan</span>${i.voidNote?`<div class=sb>${esc(i.voidNote)}</div>`:''}</div>`;
+const cardVoid=i=>`<div class=inv style="--ac:#8a8f9a" data-n="${esc(i.n)}" onclick="voidDetail(this.dataset.n)"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am style="text-decoration:line-through">${rp(i.amt)}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><div class=sb>Tgl invoice ${dmy(i.date)}</div><span class=pill style="color:#8a8f9a">Dibatalkan</span>${i.voidNote?`<div class=sb>${esc(i.voidNote)}</div>`:''}</div>`;
 function voidDetail(n){const i=DB.void.find(x=>x.n==n);if(!i)return;
   $('#dlg').innerHTML=`<h2 style="margin:0">${esc(tc(i.name))}</h2><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)} · ${dmy(i.date)}</div><span class=pill style="color:#8a8f9a">Dibatalkan ${i.voidAt?dmy(i.voidAt):''}</span>
   <div class=card style="display:block"><div class=row2><span>Total</span><b class=m>${rp(i.amt)}</b></div>${i.voidNote?`<div class=sb style="margin-top:6px">Alasan: ${esc(i.voidNote)}</div>`:''}</div>
-  ${ADMIN()?`<button class="p blk" style="height:52px" onclick="restoreInv('${esc(n)}')">Pulihkan invoice</button><button class="s blk" style="color:#c0392b;border-color:#c0392b" onclick="delVoid('${esc(n)}')">Hapus permanen</button>`:''}
+  ${ADMIN()?`<button class="p blk" style="height:52px" data-n="${esc(n)}" onclick="restoreInv(this.dataset.n)">Pulihkan invoice</button><button class="s blk" style="color:#c0392b;border-color:#c0392b" data-n="${esc(n)}" onclick="delVoid(this.dataset.n)">Hapus permanen</button>`:''}
   <button class="s blk" style="border-color:transparent" onclick="$('#dlg').close()">Tutup</button>`;$('#dlg').showModal()}
 
 /* ---------- Ringkasan grafik ---------- */
