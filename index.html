@@ -112,17 +112,17 @@ const num=s=>parseRp(s);
 function parse(text){
   const L=text.split('\n').map(s=>s.trim()),r={issues:[]};let ci=-1,pt,pq,sum=0,qty=0,cnt=0;
   L.forEach((l,i)=>{let m;
-    if(m=l.match(/^Pembeli\s+(.+)$/i)){r.name=m[1].replace(/\s+/g,' ').trim().toUpperCase();ci=i}
-    else if(m=l.match(/^Pembayaran\s+(.+)$/i))r.pay=m[1].replace(/\s+/g,' ').trim();
-    else if(m=l.match(/^Tanggal\s+(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/i))r.date=`${m[3]}-${m[2].padStart(2,0)}-${m[1].padStart(2,0)}`;
-    else if(m=l.match(/^No\.?\s*Struk\s+(\S+)/i)){let t=m[1].toUpperCase();if(t.startsWith('UTP'))t='UTP'+t.slice(3).replace(/O/g,0).replace(/[IL]/g,1).replace(/S/g,5).replace(/B/g,8);r.n=t}
-    else if(/^TOTAL\b/i.test(l)){const a=l.match(/\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g);pt=a&&num(a[a.length-1]);m=l.match(/(\d+)\s*QTY/i);if(m)pq=+m[1]}
-    else if(m=l.match(/^([\d.,]+)\s*[x×]\s*(\d+)\s+([\d.,]+)$/i)){cnt++;sum+=num(m[3]);qty+=+m[2];if(num(m[1])*m[2]!=num(m[3]))r.issues.push('Baris barang tidak cocok: '+l)}
+    if(m=l.match(/^Pembeli\s*[:.]?\s+(.+)$/i)){r.name=m[1].replace(/\s+/g,' ').trim().toUpperCase();ci=i}
+    else if(m=l.match(/^Pembayaran\s*[:.]?\s+(.+)$/i))r.pay=m[1].replace(/\s+/g,' ').trim();
+    else if(m=l.match(/^Tanggal\s*[:.]?\s+(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4})/i))r.date=`${m[3]}-${m[2].padStart(2,0)}-${m[1].padStart(2,0)}`;
+    else if(m=l.match(/^No\.?\s*Struk\s*[:.]?\s*([A-Za-z]{2,4}\s*[A-Za-z0-9]+)/i)){let t=m[1].replace(/\s+/g,'').toUpperCase();if(t.startsWith('UTP'))t='UTP'+t.slice(3).replace(/O/g,0).replace(/[IL]/g,1).replace(/S/g,5).replace(/B/g,8);r.n=t}
+    else if(/^T[O0]TAL\b/i.test(l)){const a=l.match(/\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g);pt=a&&num(a[a.length-1]);m=l.match(/(\d+)\s*QTY/i);if(m)pq=+m[1]}
+    else if(m=l.match(/^(?:Rp\.?\s*)?([\dOo.,]+)\s*[x×*]\s*(\d+)\s*=?\s*(?:Rp\.?\s*)?([\dOo.,]+)$/i)){cnt++;sum+=num(m[3]);qty+=+m[2];if(num(m[1])*m[2]!=num(m[3]))r.issues.push('Baris barang tidak cocok: '+l)}
   });
   if(ci>=0){const a=[];for(const l of L.slice(ci+1)){if(/^[-=_\s]{5,}$/.test(l)||/^(Pembayaran|Tanggal|No\.?\s*Struk|Kasir)\b/i.test(l))break;if(l)a.push(l.replace(/\s+/g,' '))}
     r.addr=a.join(', ').toLowerCase().replace(/(^|[\s,(])\S/g,c=>c.toUpperCase())}
   r.amt=pt;
-  if(r.pay){const s=r.pay.toUpperCase().replace(/\s/g,'').replace(/[\[{]/g,'(').replace(/[\]}]/g,')');
+  if(r.pay){const s=r.pay.toUpperCase().replace(/\s/g,'').replace(/[\[{<]/g,'(').replace(/[\]}>]/g,')');
     r.st=/^(CASH|TUNAI)$/.test(s)?'c':/^TF\(?K\)?$/.test(s)?'b':/^(TF|TRANSFER)$/.test(s)?'t':'';
     if(!r.st)r.issues.push(`Pembayaran "${r.pay}" tidak dikenal. Pilih status bayar.`)}else r.issues.push('Pembayaran tidak terbaca. Pilih status bayar.');
   if(!r.n)r.issues.push('Nomor invoice tidak terbaca.');else if(!/^UTP\d{4,6}$/.test(r.n))r.issues.push(`Nomor invoice ${r.n} tidak sesuai format (UTP + angka).`);
@@ -134,7 +134,15 @@ function parse(text){
 const busy=()=>$('#busy').style.display=='flex',wait=(on,t)=>{$('#busy').style.display=on?'flex':'none';if(t)$('#busy').textContent=t};
 async function pdfText(pg){const t=await pg.getTextContent(),rows={};t.items.forEach(i=>{const y=Math.round(i.transform[5]/3);(rows[y]=rows[y]||[]).push(i)});
   return Object.keys(rows).sort((a,b)=>b-a).map(y=>{let s='',e=null;rows[y].sort((a,b)=>a.transform[4]-b.transform[4]).forEach(i=>{const x=i.transform[4];s+=(e!==null&&x-e>12?'   ':'')+i.str;e=x+i.width});return s}).join('\n')}
-const ocr=async c=>{await need('ocr');return(await Tesseract.recognize(c,'eng')).data.text};
+let OCRW=null;
+async function getOcrWorker(){await need('ocr');if(!OCRW)OCRW=(async()=>{try{const w=await Tesseract.createWorker('eng');await w.setParameters({preserve_interword_spaces:'1'});return w}catch(e){OCRW=null;throw e}})();return OCRW}
+function prepOcr(c){const ctx=c.getContext('2d',{willReadFrequently:true}),im=ctx.getImageData(0,0,c.width,c.height),d=im.data;
+  let mn=255,mx=0;
+  for(let i=0;i<d.length;i+=4){const g=d[i]*.299+d[i+1]*.587+d[i+2]*.114;d[i]=d[i+1]=d[i+2]=g;if(g<mn)mn=g;if(g>mx)mx=g}
+  const sp=mx-mn;
+  if(sp>20&&sp<220){const sc=255/sp;for(let i=0;i<d.length;i+=4){const v=Math.max(0,Math.min(255,(d[i]-mn)*sc));d[i]=d[i+1]=d[i+2]=v}}
+  ctx.putImageData(im,0,0);return c}
+const ocr=async c=>{const w=await getOcrWorker();return(await w.recognize(prepOcr(c))).data.text};
 async function readFile(f){
   const nm=(f.name||'').toLowerCase();
   if(f.type=='text/plain'||nm.endsWith('.txt'))return f.text();
@@ -145,16 +153,18 @@ async function readFile(f){
       if(t.replace(/\s/g,'').length<40){const vp=pg.getViewport({scale:2}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;t=await ocr(c)}
       out+=t+'\n'}
     return out}
-  const bm=await createImageBitmap(f),k=Math.min(1,1800/bm.width),c=document.createElement('canvas');c.width=bm.width*k;c.height=bm.height*k;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return ocr(c)}
+  const bm=await createImageBitmap(f),k=Math.min(1,1800/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);bm.close?.();return ocr(c)}
 const MON={jan:1,feb:2,mar:3,apr:4,mei:5,may:5,jun:6,jul:7,agu:8,agt:8,aug:8,sep:9,okt:10,oct:10,nov:11,des:12,dec:12};
 const dmy=d=>{const[y,m,x]=d.split('-');return `${x}/${m}/${y}`};
-function parseProof(t){const r={};let m,amt=0,first=0;
-  for(const l of t.split('\n')){m=l.match(/(?:Rp|IDR)\.?\s*([\d.,]+)/i);if(m&&num(m[1])>=1000){first=first||num(m[1]);if(!amt&&/nominal|jumlah|total|amount/i.test(l))amt=num(m[1])}}
+function parseProof(t){const r={},L=t.split('\n');let m,amt=0,first=0;
+  for(let k=0;k<L.length;k++){const l=L[k];
+    m=l.match(/(?:Rp|IDR)\.?\s*([\dOo.,]+)/i);if(m&&num(m[1])>=1000){first=first||num(m[1]);if(!amt&&/nominal|jumlah|total|amount|nilai/i.test(l))amt=num(m[1])}
+    if(!amt&&/nominal|jumlah|total|amount|nilai/i.test(l)){const nx=(l+' '+(L[k+1]||'')).match(/(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?)/);if(nx&&num(nx[1])>=1000)amt=num(nx[1])}}
   r.amt=amt||first;
-  if(m=t.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/))r.date=`${m[3]}-${m[2].padStart(2,0)}-${m[1].padStart(2,0)}`;
+  if(m=t.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})/))r.date=`${m[3]}-${m[2].padStart(2,0)}-${m[1].padStart(2,0)}`;
   else if(m=t.match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?\s+(\d{4})/)){const k=MON[m[2].toLowerCase()];if(k)r.date=`${m[3]}-${String(k).padStart(2,0)}-${m[1].padStart(2,0)}`}
   r.bank=(t.match(/\b(BCA|BRI|BNI|MANDIRI|BSI|CIMB|PERMATA|DANAMON|BTN|JAGO|SEABANK|DANA|OVO|GOPAY|SHOPEEPAY|LINKAJA)\b/i)||[])[1]?.toUpperCase();
-  r.ref=(t.match(/(?:No\.?\s*Ref\w*|Referensi|Ref\.?|ID\s*Transaksi)\s*[:.]?\s*([A-Z0-9]{6,})/i)||[])[1];return r}
+  r.ref=(t.match(/(?:No\.?\s*Ref\w*|Referensi|Ref\.?|ID\s*Transaksi)\s*[:.]?\s*([A-Z0-9-]{6,})/i)||[])[1];return r}
 const noteOf=p=>['Transfer',p.bank,p.date&&dmy(p.date),p.ref&&'Ref '+p.ref].filter(Boolean).join(' · ');
 
 /* Berkas yang dipilih bisa invoice, bukti transfer, atau keduanya. Isi form diisi otomatis. */
