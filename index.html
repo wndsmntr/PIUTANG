@@ -53,7 +53,6 @@ input[type=date].in::-webkit-datetime-edit{padding:0}
 .blk{display:block;width:100%;margin-top:10px}
 #tab button{font-size:13px;font-weight:600}#tab .on{color:var(--pr)}
 #tab svg{width:26px;height:26px;display:block;margin:0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#tab .on svg{stroke-width:2.5}
-.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #login{position:fixed;inset:0;z-index:40;background:var(--bg);display:none;overflow:auto;padding:max(24px,env(safe-area-inset-top)) 20px 24px}
 #toast{position:fixed;inset:auto 16px 90px 16px;margin:0;width:auto;background:var(--pr);color:var(--pt);border:0;border-radius:12px;padding:12px 14px;font-size:14px}
 #busy{position:fixed;inset:0;background:#000a;color:#fff;display:none;align-items:center;justify-content:center;z-index:9;font-size:17px}
@@ -66,7 +65,7 @@ input[type=date].in::-webkit-datetime-edit{padding:0}
 <script>
 const $=s=>document.querySelector(s),DB={inv:[],cus:{},void:[]};
 const rp=n=>'Rp '+String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.'),sd=d=>{const[y,m,x]=d.split('-');return +x+'/'+ +m},sum=(l,f=i=>i.amt-adjSum(i))=>l.reduce((s,i)=>s+f(i),0);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ST={b:'Belum bayar',c:'Lunas · Cash',t:'Lunas · Transfer',m:'Lunas · Campuran'},iso=d=>new Date(d.getTime()+7*36e5).toISOString().slice(0,10);
 const longDate=()=>new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Jakarta'});
 const idb=new Promise((ok,no)=>{const r=indexedDB.open('piutang',1);r.onupgradeneeded=()=>r.result.createObjectStore('proof');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
@@ -77,7 +76,7 @@ const ADMIN=()=>ROLE=='admin',idOf=s=>String(s).replace(/\//g,'_'),uid=()=>Date.
   fail=e=>say('Gagal menyimpan ke cloud: '+(e.code=='permission-denied'?'tidak ada izin untuk tindakan ini.':e.message));
 const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
 async function putProof(k,v){const data=await b64(v.blob);if(data.length>950000)throw new Error('Berkas terlalu besar untuk disimpan ke cloud (maksimal sekitar 600 KB).');fil$().doc(idOf(k)).set({name:v.name||'',type:v.type||'',data}).catch(fail)}
-async function getProof(k){const d=await fil$().doc(idOf(k)).get();if(!d.exists)return null;const x=d.data();if(!/^data:(image\/|application\/pdf;base64,)/.test(x.data||''))return null;return{name:x.name,type:x.type,blob:await(await fetch(x.data)).blob()}}
+async function getProof(k){const d=await fil$().doc(idOf(k)).get();if(!d.exists)return null;const x=d.data();return{name:x.name,type:x.type,blob:await(await fetch(x.data)).blob()}}
 const delProof=k=>fil$().doc(idOf(k)).delete().catch(()=>{});
 function refresh(){const a=document.activeElement;if(a&&a.tagName=='INPUT'&&a.closest('#v')&&$('#list'))updList();else render()}
 addEventListener('unhandledrejection',e=>say(e.reason?.message||e.reason));
@@ -110,20 +109,54 @@ const dueOf=i=>i.term>0?addDays(i.date,i.term):'',daysLeft=i=>{const d=dueOf(i);
 
 /* ---------- Pembaca struk (OCR -> data) ---------- */
 const num=s=>parseRp(s);
+const lev=(a,b)=>{const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]==b[j-1]?0:1));p=t}}return d[b.length]};
+/* Label yang salah baca (Pembeil, Tangga1, No Strok) dikembalikan ke bentuk yang benar. */
+function canonLine(l){if(/^[-=_\s]{5,}$/.test(l))return l;l=l.replace(/^[\s|'`´.,;:_~-]+/,'');const m=l.match(/^(\S+)(\s+)(.*)$/);if(!m)return l;const w=m[1].replace(/[^A-Za-z]/g,'').toLowerCase();
+  if(w.length>=4){let best=null,bd=9;   /* label terdekat; kata biasa seperti Kembali/Bayar/Total ikut dibandingkan supaya tidak salah diubah */
+    for(const[k,tg]of[['Pembeli',1],['Pembayaran',1],['Tanggal',1],['Kasir',1],['Kembali',0],['Bayar',0],['Total',0]]){const d=lev(w,k.toLowerCase());if(d<bd&&Math.abs(w.length-k.length)<=1){bd=d;best=[k,tg]}}
+    if(best&&best[1]&&bd<=Math.max(1,(best[0].length+1)>>2))return best[0]+m[2]+m[3]}
+  if(/^no\.?$/i.test(m[1])){const m2=m[3].match(/^(\S+)(\s+)(.*)$/);if(m2&&lev(m2[1].toLowerCase().replace(/[^a-z]/g,''),'struk')<=1)return'No Struk'+m2[2]+m2[3]}
+  return l}
+/* Koreksi angka dengan hitungan: harga x qty harus sama dengan subtotal, dan jumlah subtotal harus sama dengan total.
+   Hanya diterapkan bila tepat SATU penggantian angka yang mirip (8-0, 3-8, 5-6, 1-7, ...) membuat hitungannya cocok. */
+const CF={0:'86',1:'7',2:'7',3:'89',4:'9',5:'68',6:'58',7:'12',8:'063',9:'43'};
+const vars=s=>{const o=[];for(let i=0;i<s.length;i++){const r=CF[s[i]];if(r)for(const c of r)o.push(s.slice(0,i)+c+s.slice(i+1))}return o};
+function fixLines(L){const fixes=[],out=L.map(canonLine),IT=/^([\d.,]+)(\s*[x×*]\s*)(\d+)(\s+)([\d.,]+)$/i,amb=[];let sum=0,qty=0,any=0;
+  for(let k=0;k<out.length;k++){const m=out[k].match(IT);if(!m)continue;const[,p,x,q,sp,s]=m;
+    if(num(p)*num(q)!=num(s)){const C=[];
+      for(const v of vars(s))if(num(p)*num(q)==num(v))C.push([p,q,v]);
+      for(const v of vars(p))if(num(v)*num(q)==num(s))C.push([v,q,s]);
+      for(const v of vars(q))if(num(p)*num(v)==num(s))C.push([p,v,s]);
+      const u=[...new Set(C.map(c=>c.join('|')))];
+      if(u.length==1){const[a,b,c]=u[0].split('|');out[k]=a+x+b+sp+c;fixes.push(`Angka dikoreksi: ${m[0].replace(/\s+/g,' ')} menjadi ${out[k].replace(/\s+/g,' ')}`)}
+      else if(u.length>1)amb.push({k,u,old:num(s),x,sp,m})}
+    const n=out[k].match(IT);sum+=num(n[5]);qty+=num(n[3]);any=1}
+  const ti=out.findIndex(l=>/^TOTAL\b/i.test(l)),numRe=/\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g;
+  /* satu baris yang masih ambigu: pilih penggantian yang membuat jumlah semua baris sama dengan total di struk */
+  if(any&&ti>=0&&amb.length==1){const t=[...out[ti].matchAll(numRe)],T=t.length?num(t[t.length-1][0]):0,a=amb[0];
+    const ok=a.u.filter(c=>sum-a.old+num(c.split('|')[2])==T);
+    if(T&&ok.length==1){const[p,q,s]=ok[0].split('|');out[a.k]=p+a.x+q+a.sp+s;sum+=num(s)-a.old;fixes.push(`Angka dikoreksi (dicocokkan dengan total): ${a.m[0].replace(/\s+/g,' ')} menjadi ${out[a.k].replace(/\s+/g,' ')}`)}}
+  if(any&&ti>=0){const toks=[...out[ti].matchAll(numRe)];
+    if(toks.length){const last=toks[toks.length-1],cur=num(last[0]);
+      if(cur!=sum){const u=[...new Set(vars(last[0]).filter(v=>num(v)==sum))];
+        if(u.length==1){out[ti]=out[ti].slice(0,last.index)+u[0]+out[ti].slice(last.index+last[0].length);fixes.push(`Total dikoreksi: ${last[0]} menjadi ${u[0]}`)}}}
+    const qm=out[ti].match(/(\d+)(\s*QTY)/i);
+    if(qm&&num(qm[1])!=qty){const u=[...new Set(vars(qm[1]).filter(v=>num(v)==qty))];if(u.length==1){out[ti]=out[ti].replace(qm[0],u[0]+qm[2]);fixes.push(`Qty dikoreksi: ${qm[1]} menjadi ${u[0]}`)}}}
+  return{lines:out,fixes}}
 function parse(text){
-  const L=text.split('\n').map(s=>s.trim()),r={issues:[]};let ci=-1,pt,pq,sum=0,qty=0,cnt=0;
+  const F=fixLines(text.split('\n').map(s=>s.trim())),L=F.lines,r={issues:[],fixes:F.fixes};let ci=-1,pt,pq,sum=0,qty=0,cnt=0;
   L.forEach((l,i)=>{let m;
-    if(m=l.match(/^Pembeli\s*[:.]?\s+(.+)$/i)){r.name=m[1].replace(/\s+/g,' ').trim().toUpperCase();ci=i}
-    else if(m=l.match(/^Pembayaran\s*[:.]?\s+(.+)$/i))r.pay=m[1].replace(/\s+/g,' ').trim();
-    else if(m=l.match(/^Tanggal\s*[:.]?\s+(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4})/i))r.date=`${m[3]}-${m[2].padStart(2,0)}-${m[1].padStart(2,0)}`;
-    else if(m=l.match(/^No\.?\s*Struk\s*[:.]?\s*([A-Za-z]{2,4}\s*[A-Za-z0-9]+)/i)){let t=m[1].replace(/\s+/g,'').toUpperCase();if(t.startsWith('UTP'))t='UTP'+t.slice(3).replace(/O/g,0).replace(/[IL]/g,1).replace(/S/g,5).replace(/B/g,8);r.n=t}
-    else if(/^T[O0]TAL\b/i.test(l)){const a=l.match(/\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g);pt=a&&num(a[a.length-1]);m=l.match(/(\d+)\s*QTY/i);if(m)pq=+m[1]}
-    else if(m=l.match(/^(?:Rp\.?\s*)?([\dOo.,]+)\s*[x×*]\s*(\d+)\s*=?\s*(?:Rp\.?\s*)?([\dOo.,]+)$/i)){cnt++;sum+=num(m[3]);qty+=+m[2];if(num(m[1])*m[2]!=num(m[3]))r.issues.push('Baris barang tidak cocok: '+l)}
+    if(m=l.match(/^Pembeli\s+(.+)$/i)){r.name=m[1].replace(/\s+/g,' ').trim().toUpperCase();ci=i}
+    else if(m=l.match(/^Pembayaran\s+(.+)$/i))r.pay=m[1].replace(/\s+/g,' ').trim();
+    else if(m=l.match(/^Tanggal\s+(.+)$/i)){const v=m[1].replace(/[Oo]/g,'0').replace(/[lI|]/g,'1'),d=v.match(/(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4})/);if(d)r.date=`${d[3]}-${d[2].padStart(2,0)}-${d[1].padStart(2,0)}`}
+    else if(m=l.match(/^No\.?\s*Struk\s+(\S+)/i)){let t=m[1].toUpperCase();if(/\d/.test(t)&&lev(t.slice(0,3),'UTP')<=1)t='UTP'+t.slice(3).replace(/O/g,0).replace(/[IL]/g,1).replace(/S/g,5).replace(/B/g,8);r.n=t}
+    else if(/^TOTAL\b/i.test(l)){const a=l.match(/\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g);pt=a&&num(a[a.length-1]);m=l.match(/(\d+)\s*QTY/i);if(m)pq=+m[1]}
+    else if(m=l.match(/^([\d.,]+)\s*[x×*]\s*(\d+)\s+([\d.,]+)$/i)){cnt++;sum+=num(m[3]);qty+=+m[2];if(num(m[1])*m[2]!=num(m[3]))r.issues.push('Baris barang tidak cocok: '+l)}
   });
   if(ci>=0){const a=[];for(const l of L.slice(ci+1)){if(/^[-=_\s]{5,}$/.test(l)||/^(Pembayaran|Tanggal|No\.?\s*Struk|Kasir)\b/i.test(l))break;if(l)a.push(l.replace(/\s+/g,' '))}
     r.addr=a.join(', ').toLowerCase().replace(/(^|[\s,(])\S/g,c=>c.toUpperCase())}
   r.amt=pt;
-  if(r.pay){const s=r.pay.toUpperCase().replace(/\s/g,'').replace(/[\[{<]/g,'(').replace(/[\]}>]/g,')');
+  if(r.pay){const s=r.pay.toUpperCase().replace(/\s/g,'').replace(/[\[{]/g,'(').replace(/[\]}]/g,')');
     r.st=/^(CASH|TUNAI)$/.test(s)?'c':/^TF\(?K\)?$/.test(s)?'b':/^(TF|TRANSFER)$/.test(s)?'t':'';
     if(!r.st)r.issues.push(`Pembayaran "${r.pay}" tidak dikenal. Pilih status bayar.`)}else r.issues.push('Pembayaran tidak terbaca. Pilih status bayar.');
   if(!r.n)r.issues.push('Nomor invoice tidak terbaca.');else if(!/^UTP\d{4,6}$/.test(r.n))r.issues.push(`Nomor invoice ${r.n} tidak sesuai format (UTP + angka).`);
@@ -132,18 +165,45 @@ function parse(text){
   else{if(pt&&pt!=sum)r.issues.push(`Total di struk ${rp(pt)} berbeda dari jumlah barang ${rp(sum)}.`);if(pq&&pq!=qty)r.issues.push(`Qty di struk (${pq}) berbeda dari jumlah barang (${qty}).`)}
   return r}
 
+
 const busy=()=>$('#busy').style.display=='flex',wait=(on,t)=>{$('#busy').style.display=on?'flex':'none';if(t)$('#busy').textContent=t};
 async function pdfText(pg){const t=await pg.getTextContent(),rows={};t.items.forEach(i=>{const y=Math.round(i.transform[5]/3);(rows[y]=rows[y]||[]).push(i)});
   return Object.keys(rows).sort((a,b)=>b-a).map(y=>{let s='',e=null;rows[y].sort((a,b)=>a.transform[4]-b.transform[4]).forEach(i=>{const x=i.transform[4];s+=(e!==null&&x-e>12?'   ':'')+i.str;e=x+i.width});return s}).join('\n')}
-let OCRW=null;
-async function getOcrWorker(){await need('ocr');if(!OCRW)OCRW=(async()=>{try{const w=await Tesseract.createWorker('eng');await w.setParameters({preserve_interword_spaces:'1'});return w}catch(e){OCRW=null;throw e}})();return OCRW}
-function prepOcr(c){const ctx=c.getContext('2d',{willReadFrequently:true}),im=ctx.getImageData(0,0,c.width,c.height),d=im.data;
-  let mn=255,mx=0;
-  for(let i=0;i<d.length;i+=4){const g=d[i]*.299+d[i+1]*.587+d[i+2]*.114;d[i]=d[i+1]=d[i+2]=g;if(g<mn)mn=g;if(g>mx)mx=g}
-  const sp=mx-mn;
-  if(sp>20&&sp<220){const sc=255/sp;for(let i=0;i<d.length;i+=4){const v=Math.max(0,Math.min(255,(d[i]-mn)*sc));d[i]=d[i+1]=d[i+2]=v}}
-  ctx.putImageData(im,0,0);return c}
-const ocr=async c=>{const w=await getOcrWorker();return(await w.recognize(prepOcr(c))).data.text};
+/* ---------- OCR: praproses gambar, beberapa percobaan, pilih hasil yang paling cocok ---------- */
+let TW=null,TWT=0;
+async function tw(){clearTimeout(TWT);TWT=setTimeout(()=>{try{TW&&TW.terminate()}catch(_){}TW=null},12e4);if(TW)return TW;await need('ocr');
+  const logger=m=>{if(m.status=='recognizing text')wait(1,`Membaca nota… ${Math.round(m.progress*100)}%`)};
+  try{TW=await Tesseract.createWorker('eng',1,{langPath:'https://tessdata.projectnaptha.com/4.0.0_best',logger})}catch(_){TW=await Tesseract.createWorker('eng',1,{logger})}
+  await TW.setParameters({preserve_interword_spaces:'1',user_defined_dpi:'300'});return TW}
+const gray=c=>{const p=c.getContext('2d').getImageData(0,0,c.width,c.height).data,g=new Uint8ClampedArray(c.width*c.height);for(let i=0,j=0;j<g.length;i+=4,j++)g[j]=(p[i]*299+p[i+1]*587+p[i+2]*114)/1000;return g};
+function paint(g,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),d=x.createImageData(w,h),p=d.data;for(let i=0,j=0;j<g.length;i+=4,j++){p[i]=p[i+1]=p[i+2]=g[j];p[i+3]=255}x.putImageData(d,0,0);return c}
+function stretchG(g){const h=new Uint32Array(256);for(let i=0;i<g.length;i++)h[g[i]]++;const n=g.length;let lo=0,hi=255,a=0;while(lo<254&&(a+=h[lo])<n*.01)lo++;a=0;while(hi>1&&(a+=h[hi])<n*.01)hi--;
+  const r=Math.max(20,hi-lo);for(let i=0;i<g.length;i++)g[i]=Math.max(0,Math.min(255,(g[i]-lo)*255/r))}
+function adaptive(g,w,h,win,t){const W1=w+1,I=new Float64Array(W1*(h+1));for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){r+=g[y*w+x];I[(y+1)*W1+x+1]=I[y*W1+x+1]+r}}
+  const o=new Uint8ClampedArray(g.length),R=win>>1;for(let y=0;y<h;y++){const y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);for(let x=0;x<w;x++){const x0=Math.max(0,x-R),x1=Math.min(w,x+R+1),s=I[y1*W1+x1]-I[y0*W1+x1]-I[y1*W1+x0]+I[y0*W1+x0];o[y*w+x]=g[y*w+x]<s/((x1-x0)*(y1-y0))*t?0:255}}return o}
+/* kemiringan foto (derajat): garis teks yang miring dicari lewat proyeksi baris */
+function skewOf(g,w,h){const s=Math.max(1,Math.floor(w/320)),W=Math.floor(w/s),H=Math.floor(h/s),pts=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(g[y*s*w+x*s]<110)pts.push(x,y);if(pts.length<400)return 0;
+  let best=0,bv=-1,v0=0;for(let a=-5;a<=5.01;a+=.5){const r=a*Math.PI/180,sn=Math.sin(r),cs=Math.cos(r),B=new Float32Array(H+W+4);
+    for(let i=0;i<pts.length;i+=2)B[Math.round(pts[i]*sn+pts[i+1]*cs+W/2)]++;let m=0,q=0;for(const v of B)m+=v;m/=B.length;for(const v of B)q+=(v-m)*(v-m);if(Math.abs(a)<.01)v0=q;if(q>bv){bv=q;best=a}}
+  return bv>v0*1.08?best:0}
+function prepare(c0){let c=c0;const k=c.width<1300?Math.min(2.5,1800/c.width):c.width>2600?2400/c.width:1;
+  if(k!=1){const n=document.createElement('canvas');n.width=Math.round(c.width*k);n.height=Math.round(c.height*k);const x=n.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,n.width,n.height);c=n}
+  let w=c.width,h=c.height,g=gray(c);stretchG(g);
+  const a=skewOf(g,w,h);if(a){const r=document.createElement('canvas');r.width=w;r.height=h;const x=r.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.translate(w/2,h/2);x.rotate(a*Math.PI/180);x.drawImage(paint(g,w,h),-w/2,-h/2);g=gray(r)}
+  const rs=new Uint32Array(h),cs=new Uint32Array(w);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(g[y*w+x]<150){rs[y]++;cs[x]++}
+  let y0=0,y1=h-1,x0=0,x1=w-1;while(y0<h-1&&rs[y0]<2)y0++;while(y1>y0&&rs[y1]<2)y1--;while(x0<w-1&&cs[x0]<2)x0++;while(x1>x0&&cs[x1]<2)x1--;
+  y0=Math.max(0,y0-24);x0=Math.max(0,x0-24);y1=Math.min(h-1,y1+24);x1=Math.min(w-1,x1+24);const nw=x1-x0+1,nh=y1-y0+1;
+  if(nw>200&&nh>100&&nw*nh<w*h*.97){const o=new Uint8ClampedArray(nw*nh);for(let y=0;y<nh;y++)o.set(g.subarray((y0+y)*w+x0,(y0+y)*w+x0+nw),y*nw);g=o;w=nw;h=nh}
+  return{g,w,h}}
+function scoreText(t){let p;try{p=parse(t)}catch(_){return{s:-99,pr:0}}let s=0;
+  if(p.n)s+=4;if(p.name)s+=3;if(p.date)s+=3;if(p.amt)s+=3;if(p.st)s+=2;s-=p.issues.length*3;if(!p.issues.length&&p.n)s+=8;
+  const q=parseProof(t),pr=(q.amt?3:0)+(q.date?2:0)+(q.bank?2:0)+(q.ref?2:0);return{s:Math.max(s,pr),pr}}
+async function ocr(c){const P=prepare(c),w=await tw(),flat=()=>paint(P.g,P.w,P.h),bin=()=>paint(adaptive(P.g,P.w,P.h,((P.w/40)|0)|1,.88),P.w,P.h);
+  let best={t:'',s:-99};
+  for(const[psm,mk]of[['6',flat],['6',bin],['4',flat]]){await w.setParameters({tessedit_pageseg_mode:psm});
+    const t=(await w.recognize(mk())).data.text,sc=scoreText(t);if(sc.s>best.s)best={t,s:sc.s};if(sc.s>=18||sc.pr>=8)break}
+  return best.t}
+
 async function readFile(f){
   const nm=(f.name||'').toLowerCase();
   if(f.type=='text/plain'||nm.endsWith('.txt'))return f.text();
@@ -154,18 +214,16 @@ async function readFile(f){
       if(t.replace(/\s/g,'').length<40){const vp=pg.getViewport({scale:2}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;t=await ocr(c)}
       out+=t+'\n'}
     return out}
-  const bm=await createImageBitmap(f),k=Math.min(1,1800/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);bm.close?.();return ocr(c)}
+  const bm=await createImageBitmap(f),k=Math.min(1,3000/bm.width),c=document.createElement('canvas');c.width=bm.width*k;c.height=bm.height*k;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return ocr(c)}
 const MON={jan:1,feb:2,mar:3,apr:4,mei:5,may:5,jun:6,jul:7,agu:8,agt:8,aug:8,sep:9,okt:10,oct:10,nov:11,des:12,dec:12};
 const dmy=d=>{const[y,m,x]=d.split('-');return `${x}/${m}/${y}`};
-function parseProof(t){const r={},L=t.split('\n');let m,amt=0,first=0;
-  for(let k=0;k<L.length;k++){const l=L[k];
-    m=l.match(/(?:Rp|IDR)\.?\s*([\dOo.,]+)/i);if(m&&num(m[1])>=1000){first=first||num(m[1]);if(!amt&&/nominal|jumlah|total|amount|nilai/i.test(l))amt=num(m[1])}
-    if(!amt&&/nominal|jumlah|total|amount|nilai/i.test(l)){const nx=(l+' '+(L[k+1]||'')).match(/(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?)/);if(nx&&num(nx[1])>=1000)amt=num(nx[1])}}
+function parseProof(t){const r={};let m,amt=0,first=0;
+  for(const l of t.split('\n')){m=l.match(/(?:Rp|IDR)\.?\s*([\d.,]+)/i);if(m&&num(m[1])>=1000){first=first||num(m[1]);if(!amt&&/nominal|jumlah|total|amount/i.test(l))amt=num(m[1])}}
   r.amt=amt||first;
-  if(m=t.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})/))r.date=`${m[3]}-${m[2].padStart(2,0)}-${m[1].padStart(2,0)}`;
+  if(m=t.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/))r.date=`${m[3]}-${m[2].padStart(2,0)}-${m[1].padStart(2,0)}`;
   else if(m=t.match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?\s+(\d{4})/)){const k=MON[m[2].toLowerCase()];if(k)r.date=`${m[3]}-${String(k).padStart(2,0)}-${m[1].padStart(2,0)}`}
   r.bank=(t.match(/\b(BCA|BRI|BNI|MANDIRI|BSI|CIMB|PERMATA|DANAMON|BTN|JAGO|SEABANK|DANA|OVO|GOPAY|SHOPEEPAY|LINKAJA)\b/i)||[])[1]?.toUpperCase();
-  r.ref=(t.match(/(?:No\.?\s*Ref\w*|Referensi|Ref\.?|ID\s*Transaksi)\s*[:.]?\s*([A-Z0-9-]{6,})/i)||[])[1];return r}
+  r.ref=(t.match(/(?:No\.?\s*Ref\w*|Referensi|Ref\.?|ID\s*Transaksi)\s*[:.]?\s*([A-Z0-9]{6,})/i)||[])[1];return r}
 const noteOf=p=>['Transfer',p.bank,p.date&&dmy(p.date),p.ref&&'Ref '+p.ref].filter(Boolean).join(' · ');
 
 /* Berkas yang dipilih bisa invoice, bukti transfer, atau keduanya. Isi form diisi otomatis. */
@@ -176,7 +234,7 @@ async function intake(files){
   wait(0);const inv=[],pr=[];
   items.forEach(x=>{x.p=parse(x.t);(x.p.n||/No\.?\s*Struk/i.test(x.t)?inv:pr).push(x)});
   pr.forEach(x=>x.pp=parseProof(x.t));
-  Q=inv.map(x=>{const p=x.p,cu=DB.cus[p.name]||{},d={n:p.n||'',name:p.name||'',addr:p.addr||cu.addr||'',area:cu.area||area,date:p.date||iso(new Date()),amt:p.amt||'',st:p.st||'',issues:p.issues,scan:1,srcFile:x.f};
+  Q=inv.map(x=>{const p=x.p,cu=DB.cus[p.name]||{},d={n:p.n||'',name:p.name||'',addr:p.addr||cu.addr||'',area:cu.area||area,date:p.date||iso(new Date()),amt:p.amt||'',st:p.st||'',issues:p.issues,fixes:p.fixes||[],scan:1,srcFile:x.f};
     let j=pr.findIndex(y=>y.pp.amt&&y.pp.amt==p.amt);if(j<0&&inv.length==1&&pr.length)j=0;
     if(j>=0){const y=pr.splice(j,1)[0];d.proofFile=y.f;d.note=noteOf(y.pp);d.issues=d.issues.filter(z=>!/^Pembayaran/.test(z));
       if(p.st=='c')d.issues.push('Struk tertulis Cash, tetapi ada bukti transfer. Status diatur Transfer.');d.st='t';
@@ -193,7 +251,7 @@ function openForm(d,edit){PF=d.proofFile||null;SF=d.srcFile||null;
   const areas=[...new Set([...DB.inv.map(i=>i.area),...Object.values(DB.cus).map(c=>c.area)].filter(Boolean))],cu=DB.cus[d.name]||{},
     term=(d.term!=null?d.term:cu.term!=null?cu.term:localStorage.term)||'',old=edit?DB.inv.find(x=>x.n==d.n):null;
   $('#dlg').innerHTML=`<h2 style="margin:0 0 8px">${edit?'Ubah Invoice':d.scan?'Periksa Hasil Scan':'Invoice Baru'}</h2>
-  ${d.scan?(d.issues.length?d.issues.map(x=>`<div class=w>⚠ ${esc(x)}</div>`).join(''):'<div class=ok>✓ Total cocok dengan rincian barang</div>'):''}
+  ${d.scan?(d.issues.length?d.issues.map(x=>`<div class=w>⚠ ${esc(x)}</div>`).join(''):'<div class=ok>✓ Total cocok dengan rincian barang</div>'):''}${d.scan&&d.fixes&&d.fixes.length?d.fixes.map(x=>`<div class=ok style="margin-top:4px">✓ ${esc(x)}</div>`).join(''):''}
   <label>No. invoice</label><input class="in m" id="f_n" value="${esc(d.n)}" ${edit?'disabled':''} autocapitalize=characters>
   <label>Tanggal invoice</label><input class=in id="f_d" type=date value="${d.date}" oninput="dueHint()">
   <label>Jatuh tempo (hari setelah tanggal invoice)</label><input class=in id="f_term" inputmode=numeric value="${term}" placeholder="mis. 14 (kosong = tanpa jatuh tempo)" oninput="dueHint()"><small id=duehint></small>
@@ -203,11 +261,11 @@ function openForm(d,edit){PF=d.proofFile||null;SF=d.srcFile||null;
   <label>No. HP pelanggan (opsional, untuk pengingat WhatsApp)</label><input class=in id="f_hp" inputmode=tel value="${esc(d.hp||cu.hp||'')}" placeholder="mis. 0812 3456 7890">
   <label>Area / rute</label><input class=in id="f_area" list=al value="${esc(d.area)}"><datalist id=al>${areas.map(a=>`<option value="${esc(a)}">`).join('')}</datalist>
   <label>Jumlah (Rp)</label><input class="in m" id="f_amt" inputmode=decimal value="${d.amt}" placeholder="mis. 300.000" oninput="hint(this)"><small class=hint></small>
-  ${old?`<div class=card style="display:block">Terbayar <b>${rp(paidOf(old))}</b> · Sisa <b>${rp(sisa(old))}</b><br><button class=sm data-n="${esc(d.n)}" onclick="payForm(this.dataset.n)">Kelola pembayaran / cicilan</button></div>`
+  ${old?`<div class=card style="display:block">Terbayar <b>${rp(paidOf(old))}</b> · Sisa <b>${rp(sisa(old))}</b><br><button class=sm onclick="payForm('${esc(d.n)}')">Kelola pembayaran / cicilan</button></div>`
   :`<label>Status bayar</label><select id="f_st" onchange="$('#pbox').style.display=this.value=='t'?'block':'none'"><option value="">Pilih…</option>${['b','c','t'].map(k=>`<option value=${k} ${d.st==k?'selected':''}>${ST[k]}</option>`).join('')}</select>
   ${proofBox(0,d.st=='t',PF&&PF.name)}<label>Keterangan pembayaran (opsional)</label><input class=in id="f_note" value="${esc(d.note||'')}" placeholder="mis. BCA a.n. ...">`}
   <div class=bar style="position:static"><button class=s onclick="$('#dlg').close()">Batal</button><button class=p onclick="saveInv(${edit?1:0})">Simpan</button></div>
-  ${edit?`<button class=sm data-n="${esc(d.n)}" onclick="delInv(this.dataset.n)" style="color:#c0392b">Hapus invoice</button>`:''}`;
+  ${edit?`<button class=sm onclick="delInv('${esc(d.n)}')" style="color:#c0392b">Hapus invoice</button>`:''}`;
   $('#dlg').showModal();dueHint();hint($('#f_amt'))}
 function dueHint(){const t=+$('#f_term').value||0,d=$('#f_d').value;$('#duehint').textContent=t>0&&d?`Jatuh tempo: ${dmy(addDays(d,t))}`:''}
 function fillCus(n){const c=DB.cus[n.trim().toUpperCase()];if(c){if(!$('#f_addr').value)$('#f_addr').value=c.addr;if(c.area)$('#f_area').value=c.area;if(c.term&&!$('#f_term').value){$('#f_term').value=c.term;dueHint()}if(c.hp&&!$('#f_hp').value)$('#f_hp').value=c.hp;}}
@@ -248,7 +306,7 @@ async function shrink(f){
   if(f.size>600e3)throw new Error('Berkas terlalu besar (maksimal sekitar 600 KB). Gunakan foto atau kecilkan berkasnya.');
   return{name:f.name,type:f.type||'application/pdf',blob:f}}
 function payForm(n,file,pp){const i=DB.inv.find(x=>x.n==n);PF=file||null;SF=null;const s=sisa(i);PA=s;const t=!!file,a=pp?.amt&&pp.amt<=s?pp.amt:s;
-  const hist=i.pays.map((p,k)=>`<div class=it><div>${dmy(p.d)} · ${p.m=='t'?'Transfer':'Cash'}<small>${esc(p.note||'')}</small></div><div class=r><span class=m>${rp(p.a)}</span><br><button class=sm data-n="${esc(n)}" onclick="kwitansi(this.dataset.n,${k})">🧾 Kwitansi</button>${p.pk?`<button class=sm data-pk="${esc(p.pk)}" data-n="${esc(n)}" onclick="viewFile(this.dataset.pk,'Bukti '+this.dataset.n)">🧾 Bukti</button>`:''}${ADMIN()?`<button class=sm style="color:#c0392b" data-n="${esc(n)}" onclick="delPay(this.dataset.n,${k})">Hapus</button>`:''}</div></div>`).join('');
+  const hist=i.pays.map((p,k)=>`<div class=it><div>${dmy(p.d)} · ${p.m=='t'?'Transfer':'Cash'}<small>${esc(p.note||'')}</small></div><div class=r><span class=m>${rp(p.a)}</span><br><button class=sm onclick="kwitansi('${esc(n)}',${k})">🧾 Kwitansi</button>${p.pk?`<button class=sm onclick="viewFile('${esc(p.pk)}','Bukti ${esc(n)}')">🧾 Bukti</button>`:''}${ADMIN()?`<button class=sm style="color:#c0392b" onclick="delPay('${esc(n)}',${k})">Hapus</button>`:''}</div></div>`).join('');
   $('#dlg').innerHTML=`<h2 style="margin:0 0 4px">Pembayaran ${esc(n)}</h2><small>${esc(i.name)} · Total ${rp(net(i))}${dueOf(i)?' · Jatuh tempo '+dmy(dueOf(i)):''}</small>
   <div class=card style="display:block">Terbayar <b class="m g" style="display:inline;font-size:15px">${rp(paidOf(i))}</b> · Sisa <b class="m o" style="display:inline;font-size:15px">${rp(s)}</b></div>
   ${hist||'<small>Belum ada pembayaran.</small>'}
@@ -258,7 +316,7 @@ function payForm(n,file,pp){const i=DB.inv.find(x=>x.n==n);PF=file||null;SF=null
   <label>Jumlah dibayar (Rp)</label><input class="in m" id="p_a" inputmode=decimal value="${a}" placeholder="mis. 300.000" oninput="hint(this)"><small class=hint></small>
   <label>Metode pembayaran</label><select id="p_m" onchange="$('#pbox').style.display=this.value=='t'?'block':'none'"><option value=c>Cash</option><option value=t ${t?'selected':''}>Transfer</option></select>
   ${proofBox(0,t,file&&file.name)}<label>Keterangan (opsional)</label><input class=in id="p_note" value="${esc(pp?noteOf(pp):'')}" placeholder="mis. cicilan ke-1, BCA a.n. ...">
-  <button class=p style="width:100%" data-n="${esc(n)}" onclick="addPay(this.dataset.n)">Tambah pembayaran</button>`:'<div class=ok style="margin-top:8px">✓ Invoice ini sudah lunas.</div>'}
+  <button class=p style="width:100%" onclick="addPay('${esc(n)}')">Tambah pembayaran</button>`:'<div class=ok style="margin-top:8px">✓ Invoice ini sudah lunas.</div>'}
   <div class=bar style="position:static"><button class=s onclick="$('#dlg').close()">Tutup</button></div>`;
   $('#dlg').showModal();if(s>0)hint($('#p_a'))}
 async function addPay(n){const i=DB.inv.find(x=>x.n==n),a=parseRp($('#p_a').value),m=$('#p_m').value,s=sisa(i);
@@ -283,7 +341,7 @@ const stat=i=>{if(i.st!='b')return['Lunas','#3f7d58'];const d=daysLeft(i),p=paid
   return d!=null&&d<0?[p?'Dibayar sebagian · telat':'Telat','#b3261e']:p?['Dibayar sebagian','#a06a21']:['Belum dibayar','#a06a21']};
 const dueLine=i=>{if(i.st!='b')return'';const d=daysLeft(i);return d==null?'':`Jatuh tempo ${dmy(dueOf(i))} (${d<0?'telat '+(-d)+' hari':d==0?'hari ini':d+' hari lagi'})`};
 const cardHTML=i=>{const[l,c]=stat(i),dl=dueLine(i);
-  return `<div class=inv style="--ac:${c}" data-n="${esc(i.n)}" onclick="detail(this.dataset.n)"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am>${rp(i.st=='b'?sisa(i):net(i))}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><div class=sb>Tgl invoice ${dmy(i.date)}${i.pays.length?` · Bayar terakhir ${dmy(lastPay(i))}`:''}</div><span class=pill style="color:${c}">${l}</span>${dl?`<div class=sb>${dl}</div>`:''}</div>`};
+  return `<div class=inv style="--ac:${c}" onclick="detail('${esc(i.n)}')"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am>${rp(i.st=='b'?sisa(i):net(i))}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><div class=sb>Tgl invoice ${dmy(i.date)}${i.pays.length?` · Bayar terakhir ${dmy(lastPay(i))}`:''}</div><span class=pill style="color:${c}">${l}</span>${dl?`<div class=sb>${dl}</div>`:''}</div>`};
 let FD0='',FD1='',CNT='',FA=localStorage.fa||'',HC=!!localStorage.hdMin;function updList(){$('#list').innerHTML=listHTML();const c=$('#cnt');if(c)c.innerHTML=CNT}
 const inD=i=>(!FD0||i.date>=FD0)&&(!FD1||i.date<=FD1),inA=i=>!FA||i.area==FA,
   cntLine=l=>(CNT=`<small>${l.length} invoice · ${flt=='l'?'Total lunas':flt=='x'?'Total':'Sisa tagihan'} ${rp(sum(l,flt=='l'?net:flt=='x'?(i=>i.amt):sisa))}${FA?' · area '+esc(FA):''}${FD0||FD1?' · tanggal invoice '+(FD0?dmy(FD0):'…')+' sampai '+(FD1?dmy(FD1):'…'):''}</small>`,'');
@@ -301,19 +359,19 @@ function vInv(){const AR=[...new Set(DB.inv.map(i=>i.area).filter(Boolean))].sor
   </div><div class=row2 style="align-items:center;padding:2px 0 4px"><div id=cnt>${CNT}</div><button class=sm style="margin:0 0 0 8px;white-space:nowrap" onclick="HC=!HC;localStorage.hdMin=HC?'1':'';render()">${HC?'Tampilkan filter':'Ciutkan'}</button></div></div>
   <div id=list>${LH}</div>`}
 function addSheet(){need('ocr').catch(()=>{});$('#dlg').innerHTML=`<h2 style="margin:0 0 4px">Tambah invoice</h2><small>Pilih cara memasukkan invoice</small>
-  <button class="p blk" style="height:56px;display:flex;align-items:center;justify-content:center;gap:10px" onclick="$('#dlg').close();$('#cam').click()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>Foto nota</button>
-  <button class="p blk" style="height:56px;display:flex;align-items:center;justify-content:center;gap:10px" onclick="$('#dlg').close();$('#fil').click()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>Dari berkas (gambar, PDF, teks)</button>
-  <button class="s blk" style="height:56px;display:flex;align-items:center;justify-content:center;gap:10px" onclick="openForm({n:'',name:'',addr:'',area:area,date:iso(new Date()),amt:'',st:'',issues:[]})"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Input manual</button>
+  <button class="p blk" style="height:56px" onclick="$('#dlg').close();$('#cam').click()">📷 Foto nota</button>
+  <button class="p blk" style="height:56px" onclick="$('#dlg').close();$('#fil').click()">📁 Dari berkas (gambar, PDF, teks)</button>
+  <button class="s blk" style="height:56px" onclick="openForm({n:'',name:'',addr:'',area:area,date:iso(new Date()),amt:'',st:'',issues:[]})">✍️ Input manual</button>
   <button class="s blk" style="border-color:transparent" onclick="$('#dlg').close()">Batal</button>`;$('#dlg').showModal()}
 function detail(n){const i=DB.inv.find(x=>x.n==n),[l,c]=stat(i);
   $('#dlg').innerHTML=`<h2 style="margin:0">${esc(tc(i.name))}</h2><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)} · ${dmy(i.date)}</div><span class=pill style="color:${c}">${l}</span>
   <div class=card style="display:block"><div class=row2><span>Total</span><b class=m>${rp(i.amt)}</b></div>${adjSum(i)?`<div class=row2><span>Potongan (diskon/retur)</span><b class=m>-${rp(adjSum(i))}</b></div>`:''}<div class=row2><span>Terbayar</span><b class=m style="color:var(--g)">${rp(paidOf(i))}</b></div><div class=row2><span>Sisa</span><b class=m style="color:var(--o)">${rp(sisa(i))}</b></div>${dueLine(i)?`<div class=sb style="margin-top:6px">${dueLine(i)}</div>`:''}${ADMIN()&&AD().on&&adDue(i)?`<div class=sb style="margin-top:6px">Dihapus otomatis pada ${dmy(adDue(i))}</div>`:''}</div>
-  <button class="p blk" style="height:52px" data-n="${esc(n)}" onclick="payForm(this.dataset.n)">${i.st=='b'&&!paidOf(i)?'Bayar':'Pembayaran / cicilan'}</button>
-  ${i.st=='b'?`<button class="s blk" data-n="${esc(n)}" onclick="remind(this.dataset.n)">💬 Ingatkan via WhatsApp</button>`:''}
-  <button class="s blk" data-n="${esc(n)}" onclick="shareSheet(buildKartu(DB.inv.find(x=>x.n==this.dataset.n).name))">📋 Kartu piutang pelanggan (PDF)</button>
-  ${i.src?`<button class="s blk" data-n="${esc(n)}" onclick="viewSrc(this.dataset.n)">📄 Lihat invoice</button>`:''}
-  ${ADMIN()?`<button class="s blk" data-n="${esc(n)}" onclick="edit(this.dataset.n)">Ubah invoice</button><button class="s blk" data-n="${esc(n)}" onclick="adjForm(this.dataset.n)">Diskon / retur</button><button class="s blk" data-n="${esc(n)}" onclick="voidInv(this.dataset.n)">Batalkan invoice</button>`:''}
-  ${ADMIN()?`<button class="s blk" style="color:#c0392b;border-color:#c0392b" data-n="${esc(n)}" onclick="delInv(this.dataset.n)">Hapus invoice</button>`:''}
+  <button class="p blk" style="height:52px" onclick="payForm('${esc(n)}')">${i.st=='b'&&!paidOf(i)?'Bayar':'Pembayaran / cicilan'}</button>
+  ${i.st=='b'?`<button class="s blk" onclick="remind('${esc(n)}')">💬 Ingatkan via WhatsApp</button>`:''}
+  <button class="s blk" onclick="shareSheet(buildKartu(DB.inv.find(x=>x.n=='${esc(n)}').name))">📋 Kartu piutang pelanggan (PDF)</button>
+  ${i.src?`<button class="s blk" onclick="viewSrc('${esc(n)}')">📄 Lihat invoice</button>`:''}
+  ${ADMIN()?`<button class="s blk" onclick="edit('${esc(n)}')">Ubah invoice</button><button class="s blk" onclick="adjForm('${esc(n)}')">Diskon / retur</button><button class="s blk" onclick="voidInv('${esc(n)}')">Batalkan invoice</button>`:''}
+  ${ADMIN()?`<button class="s blk" style="color:#c0392b;border-color:#c0392b" onclick="delInv('${esc(n)}')">Hapus invoice</button>`:''}
   <button class="s blk" style="border-color:transparent" onclick="$('#dlg').close()">Tutup</button>`;$('#dlg').showModal()}
 
 function build(a,f,t){const x=DB.inv.filter(i=>i.area.toLowerCase()==a.toLowerCase()),d=(p,q)=>q.amt-p.amt||p.n.localeCompare(q.n),ds=(p,q)=>sisa(q)-sisa(p)||p.n.localeCompare(q.n),
@@ -359,14 +417,14 @@ async function saveCus(k){if(!ADMIN())return;const o=K()[k],n=$('#c_n').value.tr
   b.commit().catch(fail);$('#dlg').close()}
 async function delCus(k){if(!ADMIN())return;const n=K()[k];if(await ask(`Hapus pelanggan ${n}? Invoice tidak ikut terhapus.`)){cus$().doc(idOf(n)).delete().catch(fail);$('#dlg').close()}}
 /* ---------- Diskon, retur, pembatalan invoice ---------- */
-function adjForm(n){const i=DB.inv.find(x=>x.n==n);if(!i)return;const s=sisa(i),h=(i.adj||[]).map((a,k)=>`<div class=it><div>${dmy(a.d)} · ${a.t=='retur'?'Retur':'Diskon'}<small>${esc(a.note||'')}</small></div><div class=r><span class=m>-${rp(a.a)}</span><br><button class=sm style="color:#c0392b" data-n="${esc(n)}" onclick="delAdj(this.dataset.n,${k})">Hapus</button></div></div>`).join('');
+function adjForm(n){const i=DB.inv.find(x=>x.n==n);if(!i)return;const s=sisa(i),h=(i.adj||[]).map((a,k)=>`<div class=it><div>${dmy(a.d)} · ${a.t=='retur'?'Retur':'Diskon'}<small>${esc(a.note||'')}</small></div><div class=r><span class=m>-${rp(a.a)}</span><br><button class=sm style="color:#c0392b" onclick="delAdj('${esc(n)}',${k})">Hapus</button></div></div>`).join('');
   $('#dlg').innerHTML=`<h2 style="margin:0 0 4px">Diskon / retur ${esc(nf(n))}</h2><small>${esc(tc(i.name))} · Total ${rp(i.amt)}</small>
   <div class=card style="display:block"><div class=row2><span>Potongan</span><b class=m>${rp(adjSum(i))}</b></div><div class=row2><span>Tagihan bersih</span><b class=m>${rp(net(i))}</b></div><div class=row2><span>Sisa</span><b class="m o">${rp(s)}</b></div></div>
   ${h||'<small>Belum ada potongan.</small>'}
   ${s>0?`<h3 style="margin:14px 0 4px">Tambah potongan</h3><label>Jenis</label><select id="a_t" class=in><option value=diskon>Diskon</option><option value=retur>Retur barang</option></select>
   <label>Tanggal</label><input class=in type=date id="a_d" value="${iso(new Date())}"><label>Jumlah (Rp)</label><input class="in m" id="a_a" inputmode=decimal placeholder="mis. 50.000" oninput="hint(this)"><small class=hint></small>
-  <label>Keterangan (opsional)</label><input class=in id="a_n" placeholder="mis. retur 2 bal rusak"><button class=p style="width:100%" data-n="${esc(n)}" onclick="saveAdj(this.dataset.n)">Tambah potongan</button>`:'<small>Tidak ada sisa tagihan yang bisa dipotong.</small>'}
-  <div class=bar style="position:static"><button class=s data-n="${esc(n)}" onclick="detail(this.dataset.n)">Kembali</button></div>`;$('#dlg').showModal()}
+  <label>Keterangan (opsional)</label><input class=in id="a_n" placeholder="mis. retur 2 bal rusak"><button class=p style="width:100%" onclick="saveAdj('${esc(n)}')">Tambah potongan</button>`:'<small>Tidak ada sisa tagihan yang bisa dipotong.</small>'}
+  <div class=bar style="position:static"><button class=s onclick="detail('${esc(n)}')">Kembali</button></div>`;$('#dlg').showModal()}
 function saveAdj(n){const i=DB.inv.find(x=>x.n==n),a=parseRp($('#a_a').value);if(!ADMIN())return;
   if(!a)return say('Isi jumlah potongan.');if(a>sisa(i))return say(`Potongan melebihi sisa tagihan (${rp(sisa(i))}).`);
   i.adj=[...(i.adj||[]),{id:uid(),d:$('#a_d').value||iso(new Date()),t:$('#a_t').value,a,note:$('#a_n').value.trim()}];calc(i);
@@ -377,17 +435,17 @@ function voidInv(n){const i=DB.inv.find(x=>x.n==n);if(!ADMIN()||!i)return;
   if(paidOf(i)>0)return say('Invoice ini sudah ada pembayaran. Hapus pembayarannya dulu, atau gunakan diskon/retur.');
   $('#dlg').innerHTML=`<h2 style="margin:0 0 4px">Batalkan invoice</h2><small>${esc(nf(i.n))} · ${esc(tc(i.name))} · ${rp(net(i))}. Invoice yang dibatalkan tidak dihitung di piutang dan laporan, tetapi tetap tersimpan (filter Batal) dan bisa dipulihkan.</small>
   <label style="display:block;margin-top:10px">Alasan (opsional)</label><input class=in id="v_n" placeholder="mis. salah input">
-  <div class=bar style="position:static"><button class=s data-n="${esc(n)}" onclick="detail(this.dataset.n)">Kembali</button><button class=p style="background:#b3261e;border-color:#b3261e" data-n="${esc(n)}" onclick="doVoid(this.dataset.n)">Batalkan</button></div>`;$('#dlg').showModal()}
+  <div class=bar style="position:static"><button class=s onclick="detail('${esc(n)}')">Kembali</button><button class=p style="background:#b3261e;border-color:#b3261e" onclick="doVoid('${esc(n)}')">Batalkan</button></div>`;$('#dlg').showModal()}
 function doVoid(n){const i=DB.inv.find(x=>x.n==n),note=$('#v_n').value.trim();inv$().doc(idOf(n)).update({void:1,voidAt:today(),voidNote:note}).catch(fail);
   DB.inv=DB.inv.filter(x=>x.n!=n);Object.assign(i,{void:1,voidAt:today(),voidNote:note});DB.void.push(i);$('#dlg').close();refresh()}
 function restoreInv(n){const i=DB.void.find(x=>x.n==n);if(!ADMIN()||!i)return;inv$().doc(idOf(n)).update({void:0}).catch(fail);
   DB.void=DB.void.filter(x=>x.n!=n);i.void=0;DB.inv.push(i);calc(i);$('#dlg').close();refresh()}
 async function delVoid(n){if(!ADMIN())return;if(await ask('Hapus permanen invoice batal '+n+'?')){inv$().doc(idOf(n)).delete().catch(fail);delProof('src:'+n);DB.void=DB.void.filter(x=>x.n!=n);$('#dlg').close();refresh()}}
-const cardVoid=i=>`<div class=inv style="--ac:#8a8f9a" data-n="${esc(i.n)}" onclick="voidDetail(this.dataset.n)"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am style="text-decoration:line-through">${rp(i.amt)}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><div class=sb>Tgl invoice ${dmy(i.date)}</div><span class=pill style="color:#8a8f9a">Dibatalkan</span>${i.voidNote?`<div class=sb>${esc(i.voidNote)}</div>`:''}</div>`;
+const cardVoid=i=>`<div class=inv style="--ac:#8a8f9a" onclick="voidDetail('${esc(i.n)}')"><div class=row2><b class=nm>${esc(tc(i.name))}</b><b class=am style="text-decoration:line-through">${rp(i.amt)}</b></div><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)}</div><div class=sb>Tgl invoice ${dmy(i.date)}</div><span class=pill style="color:#8a8f9a">Dibatalkan</span>${i.voidNote?`<div class=sb>${esc(i.voidNote)}</div>`:''}</div>`;
 function voidDetail(n){const i=DB.void.find(x=>x.n==n);if(!i)return;
   $('#dlg').innerHTML=`<h2 style="margin:0">${esc(tc(i.name))}</h2><div class=sb>${esc(nf(i.n))}, ${esc(i.addr||i.area)} · ${dmy(i.date)}</div><span class=pill style="color:#8a8f9a">Dibatalkan ${i.voidAt?dmy(i.voidAt):''}</span>
   <div class=card style="display:block"><div class=row2><span>Total</span><b class=m>${rp(i.amt)}</b></div>${i.voidNote?`<div class=sb style="margin-top:6px">Alasan: ${esc(i.voidNote)}</div>`:''}</div>
-  ${ADMIN()?`<button class="p blk" style="height:52px" data-n="${esc(n)}" onclick="restoreInv(this.dataset.n)">Pulihkan invoice</button><button class="s blk" style="color:#c0392b;border-color:#c0392b" data-n="${esc(n)}" onclick="delVoid(this.dataset.n)">Hapus permanen</button>`:''}
+  ${ADMIN()?`<button class="p blk" style="height:52px" onclick="restoreInv('${esc(n)}')">Pulihkan invoice</button><button class="s blk" style="color:#c0392b;border-color:#c0392b" onclick="delVoid('${esc(n)}')">Hapus permanen</button>`:''}
   <button class="s blk" style="border-color:transparent" onclick="$('#dlg').close()">Tutup</button>`;$('#dlg').showModal()}
 
 /* ---------- Ringkasan grafik ---------- */
