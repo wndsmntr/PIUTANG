@@ -171,9 +171,10 @@ const busy=()=>$('#busy').style.display=='flex',wait=(on,t)=>{$('#busy').style.d
 async function pdfText(pg){const t=await pg.getTextContent(),rows={};t.items.forEach(i=>{const y=Math.round(i.transform[5]/3);(rows[y]=rows[y]||[]).push(i)});
   return Object.keys(rows).sort((a,b)=>b-a).map(y=>{let s='',e=null;rows[y].sort((a,b)=>a.transform[4]-b.transform[4]).forEach(i=>{const x=i.transform[4];s+=(e!==null&&x-e>12?'   ':'')+i.str;e=x+i.width});return s}).join('\n')}
 /* ---------- OCR: praproses gambar, beberapa percobaan, pilih hasil yang paling cocok ---------- */
-let TW=null,TWT=0;
+let TW=null,TWT=0,OCRB=0;
 async function tw(){clearTimeout(TWT);TWT=setTimeout(()=>{try{TW&&TW.terminate()}catch(_){}TW=null},12e4);if(TW)return TW;await need('ocr');
-  const logger=m=>{if(m.status=='recognizing text')wait(1,`Membaca nota… ${Math.round(m.progress*100)}%`)};
+  const logger=m=>{if(!OCRB||m.status!='recognizing text')return;const pct=Math.round(m.progress*100),b=$('#busy'),i=$('#pinfo');   /* hanya memperbarui teks, tidak pernah menyalakan lapisan */
+    if(b&&b.style.display=='flex')b.textContent=`Membaca nota… ${pct}%`;else if(i&&/⏳/.test(i.textContent))i.innerHTML=`<small>⏳ Membaca bukti… ${pct}%</small>`};
   try{TW=await Tesseract.createWorker('eng',1,{langPath:'https://tessdata.projectnaptha.com/4.0.0_best',logger})}catch(_){TW=await Tesseract.createWorker('eng',1,{logger})}
   await TW.setParameters({preserve_interword_spaces:'1',user_defined_dpi:'300'});return TW}
 const gray=c=>{const p=c.getContext('2d').getImageData(0,0,c.width,c.height).data,g=new Uint8ClampedArray(c.width*c.height);for(let i=0,j=0;j<g.length;i+=4,j++)g[j]=(p[i]*299+p[i+1]*587+p[i+2]*114)/1000;return g};
@@ -199,11 +200,12 @@ function prepare(c0){let c=c0;const k=c.width<1300?Math.min(2.5,1800/c.width):c.
 function scoreText(t){let p;try{p=parse(t)}catch(_){return{s:-99,pr:0}}let s=0;
   if(p.n)s+=4;if(p.name)s+=3;if(p.date)s+=3;if(p.amt)s+=3;if(p.st)s+=2;s-=p.issues.length*3;if(!p.issues.length&&p.n)s+=8;
   const q=parseProof(t),pr=(q.amt?3:0)+(q.date?2:0)+(q.bank?2:0)+(q.ref?2:0);return{s:Math.max(s,pr),pr}}
-async function ocr(c){const P=prepare(c),w=await tw(),flat=()=>paint(P.g,P.w,P.h),bin=()=>paint(adaptive(P.g,P.w,P.h,((P.w/40)|0)|1,.88),P.w,P.h);
+async function ocrRun(c){const P=prepare(c),w=await tw(),flat=()=>paint(P.g,P.w,P.h),bin=()=>paint(adaptive(P.g,P.w,P.h,((P.w/40)|0)|1,.88),P.w,P.h);
   let best={t:'',s:-99};
   for(const[psm,mk]of[['6',flat],['6',bin],['4',flat]]){await w.setParameters({tessedit_pageseg_mode:psm});
     const t=(await w.recognize(mk())).data.text,sc=scoreText(t);if(sc.s>best.s)best={t,s:sc.s};if(sc.s>=18||sc.pr>=8)break}
   return best.t}
+async function ocr(c){OCRB=1;try{return await ocrRun(c)}finally{OCRB=0}}
 
 async function readFile(f){
   const nm=(f.name||'').toLowerCase();
